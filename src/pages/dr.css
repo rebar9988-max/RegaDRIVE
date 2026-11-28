@@ -278,3 +278,16 @@
 .rv-reasons code { font-size: .72rem; color: var(--muted); }
 .it-cat-why ul { margin: 0; padding-inline-start: 16px; font-size: .78rem; }
 .it-cat-why li { overflow-wrap: anywhere; }
+
+/* Bulk controls stay legible in narrow RTL layouts. */
+.rv-bulk-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; }
+.rv-bulk-actions .btn { min-height: 3rem; white-space: normal; overflow-wrap: anywhere; }
+.rv-form { border: 1px solid #b8ddca; background: linear-gradient(135deg, #fff, #edf9f2); box-shadow: 0 12px 32px #0b553c12, inset 0 1px 0 #fff; }
+.rv-form progress { width: 100%; accent-color: #087f5b; }
+.rv .dr-actions { flex-wrap: wrap; }
+.rv .rv-grid > *, .rv .dr-actions > * { min-width: 0; max-width: 100%; }
+@media (max-width: 480px) {
+  .rv .dr-actions .btn { white-space: normal; overflow-wrap: anywhere; }
+  .rv .rv-grid { grid-template-columns: minmax(0, 1fr); }
+  .rv .rv-grid .wide { grid-column: 1; }
+}

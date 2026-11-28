@@ -1048,6 +1048,7 @@ try {
     };
     const posts = [];
     const edits = [];
+    const revoked = [];
     await ctx.route("**/api/dr/**", async (r) => {
       const u = new URL(r.request().url());
       const json = (status, body) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -1056,6 +1057,13 @@ try {
       if (u.pathname === "/api/dr/reviews" && r.request().method() === "GET") return json(200, { items, italyQuestions: [italy], tablesReady: { de: true, it: true }, counts: { total: 3, published: 1, awaiting: 1, inReview: 1, rejected: 0, signs: { total: 2, published: 0 }, signQuiz: { total: 1, published: 1 } }, history: [], rulesVersion: "test-rules", roles: {}, steppedUp: true });
       if (u.pathname === "/api/dr/italy/catalogue") return json(200, { ok: true, total: 7020, rows: [], counts: { total: 7020, ckbApproved: 0, kmrArabApproved: 0, needsRevision: 0, pending: 7020, chapterNeedsReview: 0 }, pageMax: 100 });
       if (u.pathname === "/api/dr/italy/catalogue/summary") return json(200, { ok: true, total: 7020, publishable: 0, catalogueBlockers: [], rowBlockers: {} });
+      if (u.pathname === "/api/dr/reviews/revoke") {
+        const body = JSON.parse(r.request().postData() ?? "{}");
+        revoked.push(body);
+        const target = items.find((i) => i.stages.APPROVED.rowId === body.rowId);
+        if (target) target.publishable = false;
+        return json(200, { ok: true });
+      }
       if (u.pathname === "/api/dr/reviews/translation") {
         if (r.request().method() === "GET") return json(200, { decisions: [], edits: [] });
         edits.push(JSON.parse(r.request().postData() ?? "{}"));
@@ -1114,6 +1122,23 @@ try {
       await page.screenshot({ path: `${OUT}/dr-content-review-${name}.png`, fullPage: false });
     }
     await page.setViewportSize({ width: 390, height: 844 });
+    // All selection covers the full matching dataset, including cards beyond the display limit.
+    for (let n = 0; n < 25; n++) items.push(item(`bulk-${n}`, "sign", "PUBLISHED", true,
+      { ...pending, APPROVED: { ...done("C Person"), rowId: 1000 + n, rowSource: "de" } }));
+    await page.locator('button[data-action="Auto Review All"]').click();
+    await page.locator('button[data-action="Select All"]').filter({ hasText: "28" }).waitFor();
+    await page.locator('button[data-action="Select All"]').click();
+    assert.ok((await page.getByTestId("review-form-selected").textContent()).startsWith("28 "));
+    assert.equal(await page.getByTestId("review-item").count(), 20);
+    await page.locator('button[data-action="Deselect All"]').click();
+    assert.ok((await page.getByTestId("review-form-selected").textContent()).startsWith("0 "));
+    await page.locator("summary").filter({ hasText: "ناچالاککردنی هەموو ناوەڕۆکی" }).click();
+    await page.getByLabel("هۆکاری ناچالاککردن", { exact: true }).fill("Owner requested deactivation");
+    await page.locator('button[data-action="Deactivate All"]').click();
+    await page.getByRole("status").filter({ hasText: "25 پەسەندکردن هەڵوەشێنرایەوە" }).waitFor();
+    assert.equal(revoked.length, 25);
+    assert.deepEqual(revoked.map((r) => r.rowId), Array.from({ length: 25 }, (_, n) => 1000 + n));
+    assert.ok(revoked.every((r) => r.source === "de" && r.reason === "Owner requested deactivation"));
     await page.getByTestId("rv-country-it").click();
     assert.equal(await page.locator("[data-testid=rv-kind-sign]").count(), 0, "Germany's lists are not offered inside Italy");
     await page.getByTestId("rv-kind-itQuestion").click();
@@ -1174,7 +1199,7 @@ try {
       ckb_status: "pending", kmr_arab_status: "pending", reviewer_name: null, review_date: null, chapter_draft: 4, chapter_confidence: null,
       checks: { ckb: [], kmrArab: [], errors: 0, warnings: 0 }, blockers: ["CKB_NOT_APPROVED", "KMR_ARAB_NOT_APPROVED"], ...extra,
     });
-    const rows = [
+    let rows = [
       row("22578"),
       row("21810", { image: "images/it_21810.jpg", chapter_confidence: "needs_review", checks: { ckb: [], kmrArab: [{ code: "SORANI_LETTER_IN_BADINI", severity: "error" }], errors: 1, warnings: 0 } }),
     ];
@@ -1191,11 +1216,11 @@ try {
         rowBlockers: { CKB_NOT_APPROVED: 2, KMR_ARAB_NOT_APPROVED: 2, AUTOMATIC_CHECK_ERROR: 1, CHAPTER_UNCONFIRMED: 1, IMAGE_RIGHTS_UNVERIFIED: 1, NEEDS_REVISION: 0 },
         catalogueBlockers: ["TEXT_RIGHTS_UNVERIFIED", "NO_EXPLANATION", "NO_LEGAL_REFERENCE", "NOT_IN_REVIEW_PIPELINE", "IMAGES_NOT_HOSTED"] });
       if (u.pathname === "/api/dr/italy/catalogue") listQueries.push(Object.fromEntries(u.searchParams));
-      if (u.pathname === "/api/dr/italy/catalogue") return json(200, { ok: true, total: 2, rows, counts: { total: 2, ckbApproved: 0, kmrArabApproved: 0, needsRevision: 0, pending: 2, chapterNeedsReview: 1 }, pageMax: 100 });
+      if (u.pathname === "/api/dr/italy/catalogue") return json(200, { ok: true, total: rows.length, rows: rows.slice(Number(u.searchParams.get("offset") ?? 0), Number(u.searchParams.get("offset") ?? 0) + Number(u.searchParams.get("limit") ?? 25)), counts: { total: rows.length, ckbApproved: 0, kmrArabApproved: 0, needsRevision: 0, pending: 2, chapterNeedsReview: 1 }, pageMax: 100 });
       if (u.pathname === "/api/dr/italy/catalogue/review") {
         // The real server refuses any write without this header (403); the panel must send it.
         if (r.request().headers()["x-dr-request"] !== "1") return json(403, { error: "FORBIDDEN" });
-        posts.push(JSON.parse(r.request().postData() ?? "{}")); return json(200, { ok: true, recorded: 1, unknown: [] });
+        posts.push(JSON.parse(r.request().postData() ?? "{}")); return json(200, { ok: true, recorded: posts.at(-1).sourceIds.length, unknown: [] });
       }
       if (u.pathname.startsWith("/api/dr/")) return json(404, { error: "NOT_FOUND" });
       return r.continue();
@@ -1242,6 +1267,20 @@ try {
     assert.deepEqual({ queue: lastQuery.queue, chapter: lastQuery.chapter, limit: lastQuery.limit }, { queue: "ready", chapter: "4", limit: "100" }, "the queue opens the chapter's ready rows, 100 per page");
     await panel.locator("[data-testid=italy-catalogue-row]").first().waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "queue view fits iPhone");
+    // Cross-page selection snapshots all IDs before status-changing writes, not just the visible page.
+    rows = Array.from({ length: 205 }, (_, i) => row(String(30000 + i)));
+    await panel.getByRole("button", { name: /^هەڵبژاردنی هەموو/ }).click();
+    await panel.locator(".it-cat-bulk strong").filter({ hasText: "205" }).waitFor();
+    assert.equal(await panel.locator("[data-testid=italy-catalogue-row]").count(), 2, "selection does not replace the visible page");
+    posts.length = 0;
+    await panel.getByRole("button", { name: "پەسەندکردنی هەردوو زمان" }).click();
+    await panel.getByRole("status").filter({ hasText: "410 / 410" }).waitFor();
+    assert.deepEqual(posts.map((p) => p.sourceIds.length), [100, 100, 5, 100, 100, 5]);
+    for (const language of ["ckb", "kmrArab"]) {
+      assert.deepEqual(posts.filter((p) => p.language === language).flatMap((p) => p.sourceIds), rows.map((r) => r.source_id), "each selected ID is submitted once per language");
+    }
+    await panel.getByRole("button", { name: "لابردنی هەموو هەڵبژاردنەکان" }).click();
+    assert.equal(await panel.locator(".it-cat-bulk strong").textContent(), "0");
     await page.screenshot({ path: `${OUT}/dr-italy-catalogue-iphone.png`, fullPage: false });
     assert.deepEqual(errors, []);
     await ctx.close();

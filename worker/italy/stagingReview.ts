@@ -1,4 +1,4 @@
-import type { D1Like } from "../dr/db";
+import type { D1Like, D1Stmt } from "../dr/db";
 import { checkRow, rowBlockers, summarise, type BlockerInput, type RowBlocker, type RowChecks } from "./stagingChecks";
 
 /**
@@ -161,15 +161,94 @@ export function parseStagingDecisions(body: unknown): StagingDecision[] | string
   return out;
 }
 
-/** Record one language decision. Returns false when the question is not staged. */
-export async function recordStagingDecision(db: D1Like, d: StagingDecision, actor: string): Promise<boolean> {
+/** Validate the entire submitted batch before any mutation; UI checks are never trusted. */
+export async function validateStagingDecisions(db: D1Like, decisions: StagingDecision[]): Promise<{ error: string; ids: string[] } | null> {
+  const missing: string[] = [];
+  const blocked: string[] = [];
+  const { results } = await db.prepare("SELECT source_id, question_it, ckb, kmr_arab FROM italy_catalogue_staging WHERE country = 'IT' AND source_id IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify(decisions.map((d) => d.sourceId))).all<{ source_id: string; question_it: string; ckb: string | null; kmr_arab: string | null }>();
+  const byId = new Map(results.map((row) => [row.source_id, row]));
+  for (const decision of decisions) {
+    const row = byId.get(decision.sourceId);
+    if (!row) missing.push(decision.sourceId);
+    else if (decision.status === "approved" && checkRow(row).errors > 0) blocked.push(decision.sourceId);
+  }
+  if (missing.length) return { error: "UNKNOWN_ITEM", ids: missing };
+  if (blocked.length) return { error: "AUTOMATIC_CHECK_ERROR", ids: blocked };
+  return null;
+}
+
+/** Build a statement so a complete batch can be committed atomically by D1. */
+export function stagingDecisionStatement(db: D1Like, d: StagingDecision, actor: string): D1Stmt {
   const column = d.language === "ckb" ? "ckb_status" : "kmr_arab_status";
   const note = `[${d.reviewedOn}] ${d.language}=${d.status} by ${d.reviewerName} (evidence: ${d.evidenceRef}; recorded by ${actor})${d.note ? ` — ${d.note}` : ""}`;
-  const res = await db.prepare(
+  return db.prepare(
     `UPDATE italy_catalogue_staging
      SET ${column} = ?, reviewer_name = ?, review_date = ?,
          review_notes = CASE WHEN review_notes IS NULL OR review_notes = '' THEN ? ELSE review_notes || char(10) || ? END
      WHERE source_id = ? AND country = 'IT'`,
-  ).bind(d.status, d.reviewerName, d.reviewedOn, note, note, d.sourceId).run();
+  ).bind(d.status, d.reviewerName, d.reviewedOn, note, note, d.sourceId);
+}
+
+/** Record one language decision. Returns false when the question is not staged. */
+export async function recordStagingDecision(db: D1Like, d: StagingDecision, actor: string): Promise<boolean> {
+  const res = await stagingDecisionStatement(db, d, actor).run();
   return ((res as { meta?: { changes?: number } }).meta?.changes ?? 0) > 0;
+}
+
+/** Atomically restore a reviewed batch only while every row still has this operation on top. */
+export async function rollbackStaging(db: D1Like, language: string,
+  before: { source_id: string; status: string; reviewer_name: string | null; review_date: string | null; review_notes: string | null }[],
+  operationId: string, actor: string, now: number): Promise<number> {
+    const column = language === "ckb" ? "ckb_status" : "kmr_arab_status";
+    const rows = JSON.stringify(before.map((row) => ({ ...row,
+      previousOperation: row.review_notes?.match(/\[operation:[a-f0-9]{32}\]$/)?.[0] ?? "",
+    })));
+    const suffix = `%[operation:${operationId}]`;
+    // One SQL statement checks every row and restores all or none. A later review, including
+    // one in the other language, changes the note suffix and refuses a stale rollback.
+    const result = await db.prepare(`
+      UPDATE italy_catalogue_staging SET
+        ${column} = (SELECT json_extract(value, '$.status') FROM json_each(?) WHERE json_extract(value, '$.source_id') = source_id),
+        reviewer_name = (SELECT json_extract(value, '$.reviewer_name') FROM json_each(?) WHERE json_extract(value, '$.source_id') = source_id),
+        review_date = (SELECT json_extract(value, '$.review_date') FROM json_each(?) WHERE json_extract(value, '$.source_id') = source_id),
+        review_notes = review_notes || char(10) || ? || ' ' ||
+          (SELECT json_extract(value, '$.previousOperation') FROM json_each(?) WHERE json_extract(value, '$.source_id') = source_id)
+      WHERE country = 'IT' AND source_id IN (SELECT json_extract(value, '$.source_id') FROM json_each(?))
+      AND NOT EXISTS (
+        SELECT 1 FROM json_each(?) AS previous LEFT JOIN italy_catalogue_staging AS current
+          ON current.source_id = json_extract(previous.value, '$.source_id') AND current.country = 'IT'
+        WHERE current.source_id IS NULL OR current.review_notes IS NULL OR current.review_notes NOT LIKE ?
+      )`).bind(rows, rows, rows, `[rollback:${operationId}] by ${actor} at ${new Date(now).toISOString()}`, rows, rows, rows, suffix).run() as { meta?: { changes?: number } };
+    return result.meta?.changes ?? 0;
+}
+
+export interface StagingRecovery {
+  language: StagingLanguage;
+  before: { source_id: string; status: string; reviewer_name: string | null; review_date: string | null; review_notes: string | null }[];
+}
+
+/** Recovery material must persist successfully before content is mutated. Never use truncated audit detail. */
+export async function saveStagingRecovery(db: D1Like, operationId: string, actor: string, now: number, recovery: StagingRecovery): Promise<void> {
+  await db.prepare("INSERT INTO dr_backups (id, created_at, created_by, reason, snapshot) VALUES (?, ?, ?, ?, ?)")
+    .bind(operationId, now, actor, "italy.catalogue.review", JSON.stringify(recovery)).run();
+}
+
+export async function loadStagingRecovery(db: D1Like, operationId: string): Promise<StagingRecovery | null> {
+  const saved = await db.prepare("SELECT snapshot FROM dr_backups WHERE id = ? AND reason = 'italy.catalogue.review'")
+    .bind(operationId).first<{ snapshot: string }>();
+  return saved ? JSON.parse(saved.snapshot) as StagingRecovery : null;
+}
+
+/** One atomic SQL write for a homogeneous batch, keeping requests below D1 query limits. */
+export function stagingBatchStatement(db: D1Like, decisions: StagingDecision[], actor: string): D1Stmt {
+  const first = decisions[0];
+  if (!first || decisions.some((d) => d.language !== first.language || d.status !== first.status || d.reviewerName !== first.reviewerName || d.reviewedOn !== first.reviewedOn)) throw new Error("MIXED_BATCH");
+  const column = first.language === "ckb" ? "ckb_status" : "kmr_arab_status";
+  const rows = JSON.stringify(decisions.map((d) => ({ id: d.sourceId, note: `[${d.reviewedOn}] ${d.language}=${d.status} by ${d.reviewerName} (evidence: ${d.evidenceRef}; recorded by ${actor})${d.note ? ` — ${d.note}` : ""}` })));
+  return db.prepare(`UPDATE italy_catalogue_staging SET ${column} = ?, reviewer_name = ?, review_date = ?,
+    review_notes = CASE WHEN review_notes IS NULL OR review_notes = '' THEN '' ELSE review_notes || char(10) END ||
+      (SELECT json_extract(value, '$.note') FROM json_each(?) WHERE json_extract(value, '$.id') = source_id)
+    WHERE country = 'IT' AND source_id IN (SELECT json_extract(value, '$.id') FROM json_each(?))`)
+    .bind(first.status, first.reviewerName, first.reviewedOn, rows, rows);
 }

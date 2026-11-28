@@ -96,6 +96,7 @@ const DECISION_ERR: Record<string, string> = {
   STAGING_TABLE_MISSING: "خشتەی کەتەلۆگ لە داتابەیسدا نییە",
   NO_CONTENT_DB: "داتابەیسی ناوەڕۆک بەستراو نییە",
   UNKNOWN_ITEM: "پرسیار نەدۆزرایەوە",
+  AUTOMATIC_CHECK_ERROR: "پرسیاری کێشەدار جیا بکەرەوە؛ هەڵەی پشکنین ڕێگە بە پەسەندکردن نادات",
   TOO_MANY_ITEMS: "زۆرترین ١٠٠ پرسیار لە یەک جاردا",
   NETWORK: "پەیوەندی بە سێرڤەرەوە نییە",
 };
@@ -115,6 +116,55 @@ export function DrItalyCatalogue({ api, onNeedStepUp }: Props = {}) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [operations, setOperations] = useState<string[]>([]);
+  const [selectedErrors, setSelectedErrors] = useState<Set<string>>(new Set());
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+
+  const selectAll = async (approveEligible = false) => {
+    setBusy(true); setMsg(null); setProgress({ done: 0, total: data?.total ?? 0 });
+    const ids = new Set<string>();
+    const errors = new Set<string>();
+    try {
+      let start = 0;
+      let count = Infinity;
+      while (start < count) {
+        const p = new URLSearchParams({ offset: String(start), limit: "100" });
+        if (chapter) p.set("chapter", chapter);
+        if (status) p.set("status", status);
+        if (checks) p.set("checks", checks);
+        if (queue) p.set("queue", queue);
+        if (search.trim()) p.set("q", search.trim());
+        const response = await fetch(`/api/dr/italy/catalogue?${p}`, { credentials: "same-origin" });
+        const result = await response.json() as ListReply;
+        if (!response.ok || !Array.isArray(result.rows) || typeof result.total !== "number") throw new Error("NETWORK");
+        count = result.total;
+        if (!result.rows.length && start < count) throw new Error("NETWORK");
+        for (const row of result.rows) {
+          if (approveEligible && (!row.checks || row.checks.errors > 0 || row.checks.warnings > 0 || row.ckb_status === "needs_revision" || row.kmr_arab_status === "needs_revision")) continue;
+          ids.add(row.source_id);
+          if (!row.checks || row.checks.errors > 0) errors.add(row.source_id);
+        }
+        start += result.rows.length;
+        setProgress({ done: start, total: count });
+      }
+      setSelected(ids); setSelectedErrors(errors);
+      if (approveEligible) await decide([...ids], ["ckb", "kmrArab"], "approved");
+    } catch { setMsg({ ok: false, text: "هەڵبژاردنی هەموو تەواو نەبوو؛ دووبارە هەوڵ بدەرەوە." }); }
+    finally { setBusy(false); }
+  };
+
+  const autoReviewAll = async () => {
+    setBusy(true); setMsg(null); setProgress(null);
+    try {
+      const response = await fetch("/api/dr/italy/catalogue/summary", { credentials: "same-origin" });
+      if (!response.ok) throw new Error("NETWORK");
+      const result = await response.json() as Summary;
+      setSummary(result);
+      setProgress({ done: result.total ?? 0, total: result.total ?? 0 });
+      setMsg({ ok: true, text: `پشکنینی خۆکاری هەموو ${result.total ?? 0} پرسیار تەواو بوو؛ هیچ پەسەندکردنی مرۆیی تۆمار نەکرا.` });
+    } catch { setMsg({ ok: false, text: DECISION_ERR.NETWORK ?? "NETWORK" }); }
+    finally { setBusy(false); }
+  };
 
   const load = useCallback(() => {
     const p = new URLSearchParams({ offset: String(offset), limit: String(pageSize) });
@@ -126,7 +176,7 @@ export function DrItalyCatalogue({ api, onNeedStepUp }: Props = {}) {
     fetch(`/api/dr/italy/catalogue?${p}`, { credentials: "same-origin" })
       .then(async (r) => {
         const body = await r.json().catch(() => ({})) as ListReply;
-        if (r.ok) { setData(body); setNote(""); setSelected(new Set()); }
+        if (r.ok) { setData(body); setNote(""); }
         else setNote(r.status === 401 ? "Sign in at /dr." : `${body.error ?? "Not available"} (HTTP ${r.status})${body.reason ? `: ${body.reason}` : ""}`);
       })
       .catch(() => setNote("Not available (offline)."));
@@ -140,7 +190,7 @@ export function DrItalyCatalogue({ api, onNeedStepUp }: Props = {}) {
   }, []);
   useEffect(loadSummary, [loadSummary]);
 
-  const setReviewerField = (field: "reviewerName" | "reviewedOn" | "evidenceRef", value: string) => {
+  const setReviewerField = (field: "reviewerName" | "evidenceRef", value: string) => {
     const next = { ...reviewer, [field]: value };
     setReviewer(next);
     // Remembered on this device only, to save retyping; every decision still sends and the server checks it.
@@ -148,43 +198,71 @@ export function DrItalyCatalogue({ api, onNeedStepUp }: Props = {}) {
   };
   const reviewerReady = reviewer.reviewerName.trim().length > 1 && reviewer.evidenceRef.trim().length >= 8 && Boolean(reviewer.reviewedOn);
 
-  const decide = async (ids: string[], languages: Lang[], next: Status): Promise<void> => {
+  const decide = async (ids: string[], languages: Lang[], next: Status, remainingTasks?: { language: Lang; ids: string[] }[]): Promise<void> => {
     if (ids.length === 0 || languages.length === 0) return;
     setBusy(true); setMsg(null);
     const parts: string[] = [];
     let ok = true;
     const post = api ?? drPost;
     try {
-      for (const [i, language] of languages.entries()) {
-        const r = await post("/api/dr/italy/catalogue/review", { sourceIds: ids, language, status: next, ...reviewer });
-        const body = r.body as { ok?: boolean; error?: string; recorded?: number; unknown?: string[] };
+      const tasks = remainingTasks ?? languages.flatMap((language) => Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ({ language, ids: ids.slice(i * 100, (i + 1) * 100) })));
+      const totalDecisions = ids.length * languages.length;
+      let done = totalDecisions - tasks.reduce((count, task) => count + task.ids.length, 0);
+      setProgress({ done, total: totalDecisions });
+      for (const task of tasks) {
+        const { language } = task;
+        const r = await post("/api/dr/italy/catalogue/review", { sourceIds: task.ids, language, status: next, ...reviewer });
+        const body = r.body as { ok?: boolean; error?: string; recorded?: number; unknown?: string[]; operationId?: string };
         if (body.error === "STEP_UP_REQUIRED" && onNeedStepUp) {
-          // Nothing was saved for this language; after the code, send it and the languages after it again.
-          const rest = languages.slice(i);
-          onNeedStepUp(() => decide(ids, rest, next));
+          onNeedStepUp(() => decide(ids, languages, next, tasks.slice(tasks.indexOf(task))));
           ok = false; parts.push(`${LANG_LABEL[language]}: ${DECISION_ERR.STEP_UP_REQUIRED}`);
           break;
         }
-        if (r.status !== 200) { ok = false; parts.push(`${LANG_LABEL[language]}: ${DECISION_ERR[body.error ?? ""] ?? body.error ?? `HTTP ${r.status}`} — هیچ شتێک پاشەکەوت نەکرا`); break; }
-        parts.push(`${LANG_LABEL[language]}: ${body.recorded ?? ids.length} → ${STATUS_LABEL[next]}${body.unknown?.length ? ` (نەدۆزرایەوە: ${body.unknown.join(", ")})` : ""}`);
+        if (r.status !== 200 || !body.ok) { ok = false; parts.push(`${LANG_LABEL[language]}: ${DECISION_ERR[body.error ?? ""] ?? body.error ?? `HTTP ${r.status}`}`); break; }
+        if (body.operationId) setOperations((previous) => [...previous, body.operationId!]);
+        done += body.recorded ?? 0;
+        parts.push(`${LANG_LABEL[language]}: ${body.recorded ?? 0} → ${STATUS_LABEL[next]}`);
+        setProgress({ done, total: ids.length * languages.length });
+        if (body.unknown?.length) { ok = false; parts.push(`نەدۆزرایەوە: ${body.unknown.join(", ")}`); }
       }
-    } finally { setBusy(false); }
+      parts.unshift(`${done} بڕیار تۆمارکرا`);
+    } catch { ok = false; parts.push(DECISION_ERR.NETWORK ?? "NETWORK"); } finally { setBusy(false); }
     setMsg({ ok, text: parts.join(" · ") });
     load(); loadSummary();
+  };
+  const rollback = async (pending = [...operations].reverse()): Promise<void> => {
+    setBusy(true); setMsg(null); setProgress({ done: 0, total: pending.length });
+    try {
+      for (const [i, operationId] of pending.entries()) {
+        const result = await (api ?? drPost)("/api/dr/italy/catalogue/rollback", { operationId });
+        if (result.body.error === "STEP_UP_REQUIRED" && onNeedStepUp) {
+          onNeedStepUp(() => rollback(pending.slice(i)));
+          return;
+        }
+        if (result.status !== 200 || !result.body.ok) {
+          setMsg({ ok: false, text: result.body.error === "ROLLBACK_CONFLICT" ? "گۆڕانکاریی نوێ هەیە؛ گەڕاندنەوە وەستێنرا." : String(result.body.error ?? "NETWORK") });
+          return;
+        }
+        setOperations((previous) => previous.filter((id) => id !== operationId));
+        setProgress({ done: i + 1, total: pending.length });
+      }
+      setMsg({ ok: true, text: "بڕیارەکانی ئەم کارە گەڕێندرانەوە." });
+    } catch { setMsg({ ok: false, text: DECISION_ERR.NETWORK ?? "NETWORK" }); }
+    finally { setBusy(false); load(); loadSummary(); }
   };
   const toggle = (id: string) => setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const rows = data?.rows ?? [];
   // A row with an automatic-check error cannot be approved until its text is fixed.
-  const approvable = (r: Row) => (r.checks?.errors ?? 0) === 0;
+  const approvable = (r: Row) => r.checks !== undefined && r.checks.errors === 0;
   const pageIds = rows.map((r) => r.source_id);
   const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
-  const selectedBlocked = rows.filter((r) => selected.has(r.source_id) && !approvable(r)).length;
+  const selectedBlocked = new Set([...selectedErrors].filter((id) => selected.has(id)).concat(rows.filter((r) => selected.has(r.source_id) && !approvable(r)).map((r) => r.source_id))).size;
   const approveDisabled = busy || !reviewerReady || selected.size === 0 || selectedBlocked > 0;
 
   const c = data?.counts ?? {};
   const total = data?.total ?? 0;
-  const resetTo = (fn: () => void) => { setOffset(0); fn(); };
-  const openQueue = (ch: string) => { setOffset(0); setQueue("ready"); setStatus(""); setChecks(""); setSearch(""); setChapter(ch); setPageSize(100); };
+  const resetTo = (fn: () => void) => { setSelected(new Set()); setSelectedErrors(new Set()); setOffset(0); fn(); };
+  const openQueue = (ch: string) => { setSelected(new Set()); setSelectedErrors(new Set()); setOffset(0); setQueue("ready"); setStatus(""); setChecks(""); setSearch(""); setChapter(ch); setPageSize(100); };
   const rq = summary?.readyForFinalApproval;
   const queueChapters = Object.entries(rq?.byChapter ?? {}).sort(([a], [b]) => Number(a) - Number(b));
   return (
@@ -233,7 +311,7 @@ export function DrItalyCatalogue({ api, onNeedStepUp }: Props = {}) {
           {rq.withWarnings > 0 && <> · <b>{rq.withWarnings}</b> لەوانە هۆشدارییان هەیە، سەیریان بکە</>}.
           {" "}ڕیزبوون پەسەندکردن نییە: هەر بڕیارێک ناوی پێداچووەر و بەڵگەی دەوێت.
         </p>
-        <div className="it-cat-queue-chapters">
+        <div className="it-cat-queue-chapters" inert={busy}>
           <button type="button" className={`dr-chip${queue === "ready" && !chapter ? " on" : ""}`} aria-pressed={queue === "ready" && !chapter} onClick={() => openQueue("")}>هەمووی · <bdi dir="ltr">{rq.total}</bdi></button>
           {queueChapters.map(([ch, n]) => <button key={ch} type="button" className="dr-chip" aria-pressed={queue === "ready" && chapter === ch} data-testid="italy-catalogue-queue-chapter" onClick={() => openQueue(ch === "0" ? "" : ch)}>
             {ch === "0" ? "بێ بەش" : <>بەشی <bdi dir="ltr">{ch}</bdi></>} · <bdi dir="ltr">{n}</bdi>
@@ -242,7 +320,7 @@ export function DrItalyCatalogue({ api, onNeedStepUp }: Props = {}) {
         </div>
       </section>}
 
-      <div className="it-cat-filters small">
+      <div className="it-cat-filters small" inert={busy}>
         <label>بەش <select value={chapter} onChange={(e) => resetTo(() => setChapter(e.target.value))} data-testid="italy-catalogue-chapter">
           <option value="">هەموو</option>{Array.from({ length: 16 }, (_, i) => <option key={i + 1} value={String(i + 1)}>{i + 1}</option>)}
         </select></label>
@@ -261,16 +339,22 @@ export function DrItalyCatalogue({ api, onNeedStepUp }: Props = {}) {
       <fieldset className="it-cat-reviewer small">
         <legend>پێداچووەر — کەسێکی ناودار، بۆ هەموو بڕیارێک پێویستە</legend>
         <input aria-label="ناوی تەواوی پێداچووەر" placeholder="ناوی تەواوی پێداچووەر" value={reviewer.reviewerName} onChange={(e) => setReviewerField("reviewerName", e.target.value)} />
-        <input aria-label="بەرواری پێداچوونەوە" type="date" max={today()} value={reviewer.reviewedOn} onChange={(e) => setReviewerField("reviewedOn", e.target.value)} />
+        <p className="muted">بەرواری پێداچوونەوە بە خۆکاری لەلایەن سێرڤەرەوە تۆمار دەکرێت.</p>
         <input aria-label="سەرچاوەی بەڵگە" placeholder="سەرچاوەی بەڵگە (لانیکەم ٨ پیت)" value={reviewer.evidenceRef} onChange={(e) => setReviewerField("evidenceRef", e.target.value)} />
-        {!reviewerReady && <p className="muted" data-testid="italy-catalogue-reviewer-needed">بۆ تۆمارکردنی بڕیار ناو، بەروار و سەرچاوەی بەڵگە پڕ بکەرەوە.</p>}
+        {!reviewerReady && <p className="muted" data-testid="italy-catalogue-reviewer-needed">بۆ تۆمارکردنی بڕیار ناو و سەرچاوەی بەڵگە پڕ بکەرەوە.</p>}
       </fieldset>
 
       {note && <p className="small muted">{note}</p>}
       {msg && <p className={`small dr-msg ${msg.ok ? "ok" : "err"}`} data-testid="italy-catalogue-msg">{msg.text}</p>}
 
+      {progress && <div role="status" className="small"><progress aria-label="پێشکەوتنی کار" value={progress.done} max={Math.max(1, progress.total)} /> <bdi dir="ltr">{progress.done} / {progress.total}</bdi></div>}
       <div className="it-cat-bulk small" data-testid="italy-catalogue-bulk">
-        <label className="it-cat-pick"><input type="checkbox" aria-label="هەڵبژاردنی هەموو ئەم لاپەڕەیە" checked={allSelected} onChange={() => setSelected(allSelected ? new Set() : new Set(pageIds))} /> هەمووی ئەم لاپەڕەیە</label>
+        <button type="button" className="btn" disabled={busy} onClick={() => void selectAll()}>هەڵبژاردنی هەموو ({total})</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => { setSelected(new Set()); setSelectedErrors(new Set()); }}>لابردنی هەموو هەڵبژاردنەکان</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => void autoReviewAll()}>پشکنینی خۆکاری هەموو</button>
+        <label className="it-cat-pick"><input type="checkbox" aria-label="هەڵبژاردنی هەموو ئەم لاپەڕەیە" disabled={busy} checked={allSelected} onChange={() => setSelected(allSelected ? new Set() : new Set(pageIds))} /> هەمووی ئەم لاپەڕەیە</label>
+        <button type="button" className="btn btn-primary" disabled={busy || !reviewerReady} onClick={() => void selectAll(true)}>پەسەندکردنی هەموو گونجاوەکان</button>
+        <button type="button" className="btn" disabled={busy || operations.length === 0} onClick={() => void rollback()}>گەڕاندنەوەی بڕیارەکانی ئەم کارە</button>
         <span>هەڵبژێردراو: <strong>{selected.size}</strong>{selectedBlocked > 0 && <span className="dr-badge bad">{selectedBlocked} هەڵەی پشکنین</span>}</span>
         <button type="button" className="btn btn-primary" disabled={approveDisabled} onClick={() => void decide([...selected], ["ckb", "kmrArab"], "approved")}>پەسەندکردنی هەردوو زمان</button>
         {(["ckb", "kmrArab"] as const).map((lang) => <span key={lang} className="it-cat-pair">
@@ -283,7 +367,7 @@ export function DrItalyCatalogue({ api, onNeedStepUp }: Props = {}) {
         <th aria-label="هەڵبژاردن" /><th>ID</th><th>بەش</th><th>Italiano</th><th>وەڵام</th><th>سۆرانی</th><th>بادینی</th><th>وێنە</th><th>بۆچی بڵاو نەکراوەتەوە</th>
       </tr></thead><tbody>
         {rows.map((r) => <tr key={r.source_id} data-testid="italy-catalogue-row">
-          <td data-label="هەڵبژاردن"><input type="checkbox" aria-label={`هەڵبژاردنی ${r.source_id}`} checked={selected.has(r.source_id)} onChange={() => toggle(r.source_id)} /></td>
+          <td data-label="هەڵبژاردن"><input type="checkbox" aria-label={`هەڵبژاردنی ${r.source_id}`} disabled={busy} checked={selected.has(r.source_id)} onChange={() => toggle(r.source_id)} /></td>
           <td data-label="ID"><bdi dir="ltr">{r.source_id}</bdi> <span className="muted"><bdi dir="ltr">{r.batch}</bdi></span></td>
           <td data-label="بەش">{r.chapter_draft ?? "—"}{r.chapter_confidence === "needs_review" && <span className="dr-badge warn" title="draft chapter needs review">پشتڕاست بکەرەوە</span>}</td>
           <td data-label="Italiano" lang="it" dir="ltr" className="it-cat-it">{r.question_it}</td>

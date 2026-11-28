@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listStaging, parseStagingDecision, parseStagingDecisions, parseStagingQuery, recordStagingDecision, STAGING_PAGE_MAX, summariseStaging } from "../../worker/italy/stagingReview";
+import { listStaging, parseStagingDecision, parseStagingDecisions, parseStagingQuery, recordStagingDecision, STAGING_PAGE_MAX, summariseStaging, validateStagingDecisions, rollbackStaging, saveStagingRecovery, loadStagingRecovery, stagingBatchStatement } from "../../worker/italy/stagingReview";
 import { checkReviewMetadata } from "../../worker/dr/reviews";
 import type { D1Like } from "../../worker/dr/db";
 
@@ -31,12 +31,63 @@ function setup() {
   });
   const db = { prepare: (sql: string) => stmt(sql, []) } as unknown as D1Like;
   const row = (id: string) => raw.prepare("SELECT * FROM italy_catalogue_staging WHERE source_id = ?").get(id) as Record<string, unknown>;
-  return { db, row };
+  return { db, row, raw };
 }
 
 const decision = { sourceId: "21810", language: "ckb", status: "approved", reviewerName: "Ahmed Karim", reviewedOn: "2026-11-20", evidenceRef: "signed-review-2026-11", note: "" };
 
 describe("staged Italian catalogue review", () => {
+  it("preflights every bulk approval and refuses bad translations or missing IDs before writes", async () => {
+    const { db, row, raw } = setup();
+    const parsed = parseStagingDecisions({ ...decision, sourceIds: ["21810", "21816"] });
+    if (typeof parsed === "string") throw new Error(parsed);
+    expect(await validateStagingDecisions(db, parsed)).toBeNull();
+    raw.exec("UPDATE italy_catalogue_staging SET ckb = '' WHERE source_id = '21816'");
+    expect(await validateStagingDecisions(db, parsed)).toEqual({ error: "AUTOMATIC_CHECK_ERROR", ids: ["21816"] });
+    expect(row("21810").ckb_status).toBe("pending");
+    expect(await validateStagingDecisions(db, [{ ...parsed[0]!, sourceId: "99999" }])).toEqual({ error: "UNKNOWN_ITEM", ids: ["99999"] });
+    expect(await validateStagingDecisions(db, parsed.map((d) => ({ ...d, status: "needs_revision" })))).toBeNull();
+  });
+
+  it("rolls back all rows atomically, preserves notes, and refuses stale or repeated rollback", async () => {
+    const { db, row } = setup();
+    const operation = "a".repeat(32);
+    const before = ["21810", "21816"].map((source_id) => ({ source_id, status: "pending", reviewer_name: null, review_date: null, review_notes: null }));
+    const parsed = parseStagingDecisions({ ...decision, sourceIds: before.map((r) => r.source_id), note: `[operation:${operation}]` });
+    if (typeof parsed === "string") throw new Error(parsed);
+    for (const d of parsed) await recordStagingDecision(db, d, "owner:test");
+    expect(await rollbackStaging(db, "ckb", before, operation, "owner:test", Date.now())).toBe(2);
+    expect(row("21810").ckb_status).toBe("pending");
+    expect(String(row("21810").review_notes)).toContain("[rollback:");
+    expect(await rollbackStaging(db, "ckb", before, operation, "owner:test", Date.now())).toBe(0);
+    for (const d of parsed) await recordStagingDecision(db, d, "owner:test");
+    await recordStagingDecision(db, { ...parsed[0]!, note: "later edit", status: "needs_revision" }, "owner:test");
+    expect(await rollbackStaging(db, "ckb", before, operation, "owner:test", Date.now())).toBe(0);
+    expect(row("21816").ckb_status).toBe("approved");
+  });
+
+  it("durably saves all 100 recovery rows without audit truncation and fails closed on storage failure", async () => {
+    const { db, raw } = setup();
+    const recovery = { language: "ckb" as const, before: Array.from({ length: 100 }, (_, i) => ({ source_id: String(i), status: "pending", reviewer_name: "Ahmed Karim", review_date: "2026-11-20", review_notes: "long evidence ".repeat(100) })) };
+    await expect(saveStagingRecovery(db, "a".repeat(32), "owner:test", Date.now(), recovery)).rejects.toThrow();
+    raw.exec("CREATE TABLE dr_backups (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, created_by TEXT NOT NULL, reason TEXT NOT NULL, snapshot TEXT NOT NULL CHECK(json_valid(snapshot)))");
+    await saveStagingRecovery(db, "a".repeat(32), "owner:test", Date.now(), recovery);
+    expect(await loadStagingRecovery(db, "a".repeat(32))).toEqual(recovery);
+    expect(await loadStagingRecovery(db, "b".repeat(32))).toBeNull();
+  });
+
+  it("writes a complete batch with one SQL statement and preserves per-row history", async () => {
+    const { db, row } = setup();
+    const many = parseStagingDecisions({ ...decision, sourceIds: ["21810", "21816"] });
+    if (typeof many === "string") throw new Error(many);
+    await stagingBatchStatement(db, many, "owner:test").run();
+    for (const id of ["21810", "21816"]) {
+      expect(row(id).ckb_status).toBe("approved");
+      expect(String(row(id).review_notes)).toContain("signed-review-2026-11");
+      expect(row(id).publish_status).toBe("unpublished");
+    }
+  });
+
   it("parses list queries within bounds", () => {
     const q = parseStagingQuery(new URLSearchParams("offset=-5&limit=9999&chapter=17&status=done&q=%20segnale%20"));
     expect(q).toEqual({ offset: 0, limit: STAGING_PAGE_MAX, chapter: null, status: null, search: "segnale", checks: null, queue: null });
