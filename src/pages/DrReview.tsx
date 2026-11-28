@@ -191,12 +191,16 @@ interface Decision { stage: Stage; outcome: "pass" | "fail"; reviewerName: strin
  * One decision for every selected item: stage, outcome, the named human reviewer, the date and the evidence.
  * The server checks all of it again and records nothing if any selected item is refused.
  */
-function BulkForm({ selected, eligibleCount, onSelectEligible, onClear, onSubmit, testId = "review-form" }: {
+function BulkForm({ selected, eligibleCount, onSelectEligible, onClear, onSelectAll, total, onAutoReview, onSubmit, canPublish = false, testId = "review-form" }: {
   selected: number;
   eligibleCount: (stage: Stage, outcome: "pass" | "fail") => number;
   onSelectEligible: (stage: Stage, outcome: "pass" | "fail") => void;
   onClear: () => void;
-  onSubmit: (d: Decision) => Promise<{ ok: boolean; text: string }>;
+  onSelectAll: () => void;
+  total: number;
+  onAutoReview: () => Promise<void>;
+  onSubmit: (d: Decision, allEligible?: boolean) => Promise<{ ok: boolean; text: string }>;
+  canPublish?: boolean;
   testId?: string;
 }) {
   const [stage, setStage] = useState<Stage>("TRANSLATION_REVIEW");
@@ -209,17 +213,29 @@ function BulkForm({ selected, eligibleCount, onSelectEligible, onClear, onSubmit
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const canSubmit = selected > 0 && reviewer.trim().length >= 3 && evidence.trim().length >= 8 && (outcome === "fail" ? note.trim().length >= 5 : confirm) && !busy;
-  const submit = async () => {
+  const submit = async (allEligible = false) => {
     setMsg(null); setBusy(true);
-    const r = await onSubmit({ stage, outcome, reviewerName: reviewer, reviewedOn: date, evidenceRef: evidence, note, confirm });
-    setBusy(false);
-    setMsg({ kind: r.ok ? "ok" : "err", text: r.text });
-    if (r.ok) setConfirm(false);
+    try {
+      const r = await onSubmit({ stage, outcome, reviewerName: reviewer, reviewedOn: date, evidenceRef: evidence, note, confirm }, allEligible);
+      setMsg({ kind: r.ok ? "ok" : "err", text: r.text });
+      if (r.ok) setConfirm(false);
+    } catch { setMsg({ kind: "err", text: ERR.NETWORK ?? "NETWORK" }); }
+    finally { setBusy(false); }
   };
   const id = `${testId}-h`;
   return (
     <section className="card rv-form" aria-labelledby={id} data-testid={testId}>
       <h3 id={id} className="dr-h">تۆمارکردنی بڕیاری پێداچوونەوە <small data-testid={`${testId}-selected`}>{selected} هەڵبژێردراو</small></h3>
+      <div className="dr-actions rv-bulk-actions">
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={onSelectAll} data-action="Select All">هەڵبژاردنی هەموو ({total})</button>
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClear} data-action="Deselect All">لابردنی هەموو هەڵبژاردنەکان</button>
+        <button type="button" className="btn btn-secondary" disabled={busy} data-action="Auto Review All" onClick={() => {
+          setBusy(true); setMsg(null);
+          void onAutoReview().then(() => setMsg({ kind: "ok", text: "پشکنینی خۆکاری هەموو نوێ کرایەوە؛ ئەمە پەسەندکردنی مرۆیی نییە." }))
+            .catch(() => setMsg({ kind: "err", text: ERR.NETWORK ?? "NETWORK" })).finally(() => setBusy(false));
+        }}>پشکنینی خۆکاری هەموو</button>
+      </div>
+      {busy && <progress aria-label="پێشکەوتنی کار" />}
       <div className="rv-grid">
         <label>قۆناغ<select value={stage} onChange={(e) => setStage(e.target.value as Stage)}>{STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s].en} — {STAGE_LABEL[s].who}</option>)}</select></label>
         <label>ئەنجام<select value={outcome} onChange={(e) => setOutcome(e.target.value as "pass" | "fail")}><option value="pass">تێپەڕی</option><option value="fail">ڕەتکردنەوە</option></select></label>
@@ -233,6 +249,7 @@ function BulkForm({ selected, eligibleCount, onSelectEligible, onClear, onSubmit
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSelectEligible(stage, outcome)}>هەڵبژاردنی گونجاوەکان لە لیستەکە ({eligibleCount(stage, outcome)})</button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onClear}>پاککردنەوە</button>
         <button type="button" className="btn btn-primary btn-sm" disabled={!canSubmit} onClick={() => void submit()} data-testid={`${testId === "review-form" ? "review" : testId}-submit`}>تۆمارکردنی بڕیار</button>
+        <button type="button" className="btn btn-primary btn-sm" aria-label={canPublish && stage === "APPROVED" ? "Publish & Activate All" : "Approve All Eligible"} disabled={busy || outcome !== "pass" || !confirm || reviewer.trim().length < 3 || evidence.trim().length < 8 || eligibleCount(stage, "pass") === 0} onClick={() => void submit(true)}>{canPublish && stage === "APPROVED" ? "پەسەندکردن و چالاککردنی هەموو گونجاوەکان" : "پەسەندکردنی هەموو گونجاوەکان"} ({eligibleCount(stage, "pass")})</button>
       </div>
       {msg && <div className={`dr-msg ${msg.kind}`} role={msg.kind === "err" ? "alert" : "status"}>{msg.text}</div>}
     </section>
@@ -240,7 +257,7 @@ function BulkForm({ selected, eligibleCount, onSelectEligible, onClear, onSubmit
 }
 
 /** Whether an item may take this decision now (the server checks the same and more). */
-const eligibleFor = (it: Item, stage: Stage, outcome: "pass" | "fail") => outcome === "fail" || (it.valid && (stage === "TRANSLATION_REVIEW"
+const eligibleFor = (it: Item, stage: Stage, outcome: "pass" | "fail") => outcome === "fail" || (it.valid && it.stages[stage].state !== "pass" && (stage === "TRANSLATION_REVIEW"
   || (stage === "EDUCATIONAL_REVIEW" ? it.stages.TRANSLATION_REVIEW.state === "pass" : it.stages.TRANSLATION_REVIEW.state === "pass" && it.stages.EDUCATIONAL_REVIEW.state === "pass")));
 
 export function DrReview({ api, onNeedStepUp }: Props) {
@@ -255,7 +272,11 @@ export function DrReview({ api, onNeedStepUp }: Props) {
     if (r.status === 200) { setData(r.body as unknown as Data); setNote(""); }
     else setNote(r.status === 401 ? "دووبارە بچۆرە ژوورەوە لە /dr." : `لیستی پێداچوونەوە بار نەبوو (${r.status}). ڕەنگە migration ی 0006 جێبەجێ نەکرابێت.`);
   }, []);
-  const load = useCallback(() => api("/api/dr/reviews").then(apply), [api, apply]);
+  const load = useCallback(async () => {
+    const result = await api("/api/dr/reviews");
+    apply(result);
+    if (result.status !== 200) throw new Error("REVIEW_LOAD_FAILED");
+  }, [api, apply]);
   useEffect(() => {
     let alive = true;
     void api("/api/dr/reviews").then((r) => { if (alive) apply(r); });
@@ -335,6 +356,8 @@ function ItemReview({ api, onNeedStepUp, data, load, kinds, source, tiles, rules
   const [limit, setLimit] = useState(20);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
+  const [deactivationReason, setDeactivationReason] = useState("");
+  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
   const ofKinds = useMemo(() => data.items.filter((it) => kinds.includes(it.kind)), [data, kinds]);
   const items = useMemo(() => ofKinds.filter((it) => {
     if (status === "published" && !it.publishable) return false;
@@ -352,14 +375,37 @@ function ItemReview({ api, onNeedStepUp, data, load, kinds, source, tiles, rules
   const history = data.history.filter((h) => (h.source ?? "de") === source && ids.has(h.content_id));
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  const submit = async (d: Decision): Promise<{ ok: boolean; text: string }> => {
+  const submit = async (d: Decision, allEligible = false): Promise<{ ok: boolean; text: string }> => {
+    const chosenIds = allEligible ? items.filter((i) => eligibleFor(i, d.stage, d.outcome)).map((i) => i.id) : [...sel];
     const run = async (): Promise<{ ok: boolean; text: string }> => {
-      const r = await api("/api/dr/reviews", { ...d, ids: [...sel] });
+      const r = await api("/api/dr/reviews", { ...d, ids: chosenIds });
       if (r.status === 200) { setSel(new Set()); await load(); return { ok: true, text: `${String(r.body.recorded)} بڕیار تۆمارکرا. بابەت تەنها کاتێک خۆکار بڵاو دەبێتەوە کە هەموو پێداچوونەوە پێویستەکان دروست بن.` }; }
       if (r.body.error === "STEP_UP_REQUIRED") { onNeedStepUp(async () => { await run(); }); return { ok: false, text: "کۆدی پشتڕاستکردنەوە پێویستە؛ دوای نووسینی کۆدەکە بڕیارەکە دەنێردرێت." }; }
       return { ok: false, text: refusal(r) };
     };
     return run();
+  };
+  const deactivateAll = async () => {
+    const rows = ofKinds.filter((i) => i.publishable && i.stages.APPROVED.rowId !== undefined)
+      .map((i) => ({ rowId: i.stages.APPROVED.rowId!, source: i.stages.APPROVED.rowSource ?? source }));
+    const reason = deactivationReason.trim();
+    if (reason.length < 5 || rows.length === 0) return;
+    let done = 0;
+    const run = async (): Promise<void> => {
+      setBulkProgress({ done, total: rows.length });
+      try {
+        while (done < rows.length) {
+          const r = await api("/api/dr/reviews/revoke", { ...rows[done], reason });
+          if (r.body.error === "STEP_UP_REQUIRED") { onNeedStepUp(run); return; }
+          if (r.status !== 200) { setMsg({ kind: "err", text: `${done} / ${rows.length} — هەڵوەشاندنەوە وەستا (${r.status}).` }); return; }
+          done++;
+          setBulkProgress({ done, total: rows.length });
+        }
+        setMsg({ kind: "ok", text: `${done} پەسەندکردن هەڵوەشێنرایەوە؛ مێژوو پارێزراوە.` });
+      } catch { setMsg({ kind: "err", text: `${done} / ${rows.length} — ${ERR.NETWORK}` }); }
+      finally { setBulkProgress(null); await load(); }
+    };
+    await run();
   };
   const revoke = async (rowId: number, rowSource: "de" | "it" = "de") => {
     const reason = window.prompt("هۆکاری هەڵوەشاندنەوەی ئەم بڕیارە (کەمتر نەبێت لە ٥ پیت):") ?? "";
@@ -382,10 +428,16 @@ function ItemReview({ api, onNeedStepUp, data, load, kinds, source, tiles, rules
       <input type="search" className="rv-search" placeholder="گەڕان: ناسنامە، هێما، دەق…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="گەڕان" dir="auto" />
     </div>
 
-    <BulkForm selected={sel.size}
+    <BulkForm canPublish selected={sel.size} total={items.length} onSelectAll={() => setSel(new Set(items.map((i) => i.id)))} onAutoReview={load}
       eligibleCount={(stage, outcome) => items.filter((i) => eligibleFor(i, stage, outcome)).length}
       onSelectEligible={(stage, outcome) => setSel(new Set(items.filter((i) => eligibleFor(i, stage, outcome)).map((i) => i.id)))}
       onClear={() => setSel(new Set())} onSubmit={submit} />
+    <details className="card rv-form">
+      <summary>ناچالاککردنی هەموو ناوەڕۆکی بڵاوکراوەی ئەم بەشە</summary>
+      <label>هۆکاری ناچالاککردن<input value={deactivationReason} onChange={(e) => setDeactivationReason(e.target.value)} maxLength={300} dir="auto" /></label>
+      <button type="button" className="btn btn-secondary" data-action="Deactivate All" disabled={bulkProgress !== null || deactivationReason.trim().length < 5 || !ofKinds.some((i) => i.publishable && i.stages.APPROVED.rowId !== undefined)} onClick={() => void deactivateAll()}>ناچالاککردنی هەموو</button>
+      {bulkProgress && <div role="status"><progress max={bulkProgress.total} value={bulkProgress.done} aria-label="ناچالاککردن" /> <bdi>{bulkProgress.done} / {bulkProgress.total}</bdi></div>}
+    </details>
     {msg && <div className={`dr-msg ${msg.kind}`} role={msg.kind === "err" ? "alert" : "status"}>{msg.text}</div>}
 
     <p className="small muted" role="status" data-testid="rv-shown">{items.length} بابەت پیشان دراوە لە <bdi dir="ltr">{ofKinds.length}</bdi></p>
@@ -438,8 +490,8 @@ function ItalyQuestionReview({ items, ready, pubReasons, ...props }: Props & {
       .some((value) => value.normalize("NFC").toLowerCase().includes(search));
   });
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const submit = async (d: Decision): Promise<{ ok: boolean; text: string }> => {
-    const chosen = items.filter((i) => sel.has(i.id));
+  const submit = async (d: Decision, allEligible = false): Promise<{ ok: boolean; text: string }> => {
+    const chosen = allEligible ? matching.filter((i) => eligibleFor(i, d.stage, d.outcome)) : items.filter((i) => sel.has(i.id));
     // Each question carries the fingerprint of the wording the reviewer saw on this screen.
     const body = { ...d, ids: chosen.map((i) => i.id), questionHashes: Object.fromEntries(chosen.map((i) => [i.id, i.hash])) };
     const run = async (): Promise<{ ok: boolean; text: string }> => {
@@ -466,7 +518,7 @@ function ItalyQuestionReview({ items, ready, pubReasons, ...props }: Props & {
         <input type="search" className="rv-search" dir="auto" value={query} onChange={(e) => setQuery(e.target.value)}
           aria-label="گەڕان بە ناسنامە یان دەقی پرسیار" placeholder="ناسنامە یان دەقی پرسیار" />
       </div>
-      <BulkForm testId="rv-italy-bulk" selected={sel.size}
+      <BulkForm testId="rv-italy-bulk" selected={sel.size} total={matching.length} onSelectAll={() => setSel(new Set(matching.map((i) => i.id)))} onAutoReview={props.load}
         eligibleCount={(stage, outcome) => matching.filter((i) => eligibleFor(i, stage, outcome)).length}
         onSelectEligible={(stage, outcome) => setSel(new Set(matching.filter((i) => eligibleFor(i, stage, outcome)).map((i) => i.id)))}
         onClear={() => setSel(new Set())} onSubmit={submit} />

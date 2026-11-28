@@ -8,7 +8,7 @@
  */
 import { loadItalyCatalogue } from "../italy/catalogue";
 import { IT_IMPORT_MAX_ITEMS, parseItalyImport, runItalyImport } from "../italy/import";
-import { STAGING_PAGE_MAX, listStaging, parseStagingDecisions, parseStagingQuery, recordStagingDecision, summariseStaging } from "../italy/stagingReview";
+import { STAGING_PAGE_MAX, listStaging, parseStagingDecisions, parseStagingQuery, stagingBatchStatement, summariseStaging, validateStagingDecisions, rollbackStaging, saveStagingRecovery, loadStagingRecovery } from "../italy/stagingReview";
 import { evaluateAll, loadRowsWithState, parseSubmission, checkSubmission, checkReviewMetadata, recordReview, ALL_REVIEW_ITEMS, REVIEW_ITEM_BY_ID, REVIEW_TABLE, ROLE_FOR_STAGE, rulesVersionFor, sourceFor } from "./reviews";
 import { IT_QUESTION_BY_ID, italyQuestionRows, italyQuestionsForReview, italyTranslationHistory, loadItalyQuestionDraft, parseTranslations, recordItalyQuestionReview, saveItalyQuestionEdit } from "./italyQuestionReview";
 import { KLASSE_B_RULES_2026 } from "../../src/lib/shared/exam";
@@ -303,7 +303,7 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
     const dbLatencyMs = Date.now() - t0;
     const sessions = (await db.prepare("SELECT token_hash, created_at, last_seen_at, ip, user_agent FROM dr_sessions WHERE revoked_at IS NULL AND expires_at > ? AND last_seen_at > ? ORDER BY last_seen_at DESC LIMIT 20")
       .bind(now, now - SESSION_IDLE_MS).all<SessionRow>()).results.map((s) => ({ current: s.token_hash === session.token_hash, createdAt: s.created_at, lastSeenAt: s.last_seen_at, ip: s.ip, userAgent: s.user_agent }));
-    const backups = (await db.prepare("SELECT id, created_at, created_by, reason FROM dr_backups ORDER BY created_at DESC LIMIT 20").all()).results;
+    const backups = (await db.prepare("SELECT id, created_at, created_by, reason FROM dr_backups WHERE reason <> 'italy.catalogue.review' ORDER BY created_at DESC LIMIT 20").all()).results;
     const mailKey = !!env.REGADRIVE_RESEND_API_KEY || !!(await db.prepare("SELECT 1 AS x FROM dr_config WHERE key = 'resend_api_key'").first());
     return reply({
       now, owner: maskEmail(owner),
@@ -464,7 +464,9 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
     // named reviewer). Changes review statuses only; the staging table cannot publish.
     let value: unknown;
     try { value = await req.json(); } catch { return reply({ error: "BAD_REQUEST" }, 400); }
-    const decisions = parseStagingDecisions(value);
+    // Review date is authoritative server time, never a caller supplied/backdated value.
+    const decisions = parseStagingDecisions(typeof value === "object" && value !== null
+      ? { ...value, reviewedOn: new Date(now).toISOString().slice(0, 10) } : value);
     if (typeof decisions === "string") return reply({ error: decisions, max: STAGING_PAGE_MAX }, 400);
     const first = decisions[0];
     if (!first) return reply({ error: "NO_ITEMS" }, 400);
@@ -477,13 +479,43 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
       return reply({ error: invalid }, 422);
     }
     const unknown: string[] = [];
+    const operationId = randomHex(16);
+    const before: { source_id: string; status: string; reviewer_name: string | null; review_date: string | null; review_notes: string | null }[] = [];
+    const column = first.language === "ckb" ? "ckb_status" : "kmr_arab_status";
     try {
-      for (const decision of decisions) if (!await recordStagingDecision(env.CONTENT_DB, decision, actor)) unknown.push(decision.sourceId);
+      const blocked = await validateStagingDecisions(env.CONTENT_DB, decisions);
+      if (blocked) {
+        await audit(actor, action, "denied", { ids: blocked.ids, count: decisions.length, reason: blocked.error });
+        return reply(blocked, blocked.error === "UNKNOWN_ITEM" ? 404 : 422);
+      }
+      const previous = await env.CONTENT_DB.prepare(`SELECT source_id, ${column} AS status, reviewer_name, review_date, review_notes FROM italy_catalogue_staging WHERE country = 'IT' AND source_id IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(decisions.map((d) => d.sourceId)))
+        .all<{ source_id: string; status: string; reviewer_name: string | null; review_date: string | null; review_notes: string | null }>();
+      before.push(...previous.results);
+      for (const decision of decisions) decision.note = `${decision.note} [operation:${operationId}]`;
+      // Save recovery material before writing content; both stores already exist.
+      await saveStagingRecovery(db, operationId, actor, now, { language: first.language, before });
+      await audit(actor, "italy.catalogue.prepare", "allowed", { operationId, count: before.length, language: first.language });
+      // One atomic SQL statement avoids 100 individual D1 write queries.
+      await stagingBatchStatement(env.CONTENT_DB, decisions, actor).run();
     } catch { return reply({ error: "STAGING_TABLE_MISSING" }, 503); }
     const recorded = decisions.length - unknown.length;
-    await audit(actor, action, recorded > 0 ? "allowed" : "denied", { ids: decisions.slice(0, 10).map((d) => d.sourceId), recorded, unknown: unknown.slice(0, 10), reviewer: first.reviewerName, evidence: first.evidenceRef.slice(0, 120) });
+    await audit(actor, action, recorded > 0 ? "allowed" : "denied", { recorded, unknown: unknown.slice(0, 10), reviewer: first.reviewerName, evidence: first.evidenceRef.slice(0, 120), operationId });
     if (recorded === 0) return reply({ error: "UNKNOWN_ITEM", unknown }, 404);
-    return reply({ ok: true, recorded, unknown });
+    return reply({ ok: true, recorded, unknown, operationId });
+  }
+
+  if (path === "/api/dr/italy/catalogue/rollback" && req.method === "POST") {
+    if (!steppedUp) return needStepUp("italy.catalogue.rollback");
+    if (!env.CONTENT_DB) return reply({ error: "NO_CONTENT_DB" }, 503);
+    let body: { operationId?: string };
+    try { body = await req.json(); } catch { return reply({ error: "BAD_REQUEST" }, 400); }
+    if (!body || typeof body.operationId !== "string" || !/^[a-f0-9]{32}$/.test(body.operationId)) return reply({ error: "BAD_REQUEST" }, 400);
+    const snapshot = await loadStagingRecovery(db, body.operationId);
+    if (!snapshot) return reply({ error: "UNKNOWN_OPERATION" }, 404);
+    const restored = await rollbackStaging(env.CONTENT_DB, snapshot.language, snapshot.before, body.operationId, actor, now);
+    await audit(actor, "italy.catalogue.rollback", restored ? "allowed" : "denied", { operationId: body.operationId, restored });
+    return restored ? reply({ ok: true, restored }) : reply({ error: "ROLLBACK_CONFLICT" }, 409);
   }
 
   if (path === "/api/dr/italy/import" && (req.method === "POST" || req.method === "GET")) {
@@ -547,10 +579,11 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
     try { body = await req.json(); } catch { return reply({ error: "BAD_REQUEST" }, 400); }
     if (typeof body.id !== "string") return reply({ error: "BAD_REQUEST" }, 400);
     if (!steppedUp) return needStepUp("backup.restore");
-    const row = await db.prepare("SELECT snapshot FROM dr_backups WHERE id = ?").bind(body.id).first<{ snapshot: string }>();
+    const row = await db.prepare("SELECT snapshot FROM dr_backups WHERE id = ? AND reason <> 'italy.catalogue.review'").bind(body.id).first<{ snapshot: string }>();
     if (!row) return reply({ error: "NOT_FOUND" }, 404);
     let items: { key: string; state: FeatureState }[];
     try { items = JSON.parse(row.snapshot); } catch { return reply({ error: "CORRUPT_BACKUP" }, 422); }
+    if (!Array.isArray(items)) return reply({ error: "CORRUPT_BACKUP" }, 422);
     const valid = items.filter((i) => featureByKey(i.key)?.controllable && ["ON", "OFF", "LOCKED"].includes(i.state));
     const safety = await snapshot(`before restore of ${body.id}`);
     await db.prepare("DELETE FROM dr_feature_states").run();
