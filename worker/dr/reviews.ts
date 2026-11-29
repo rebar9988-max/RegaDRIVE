@@ -243,4 +243,14 @@ export async function recordReview(db: D1Like, s: Submission, item: AnyReviewIte
   await db.prepare(`${sql} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(...values).run();
 }
 
+/** One INSERT/SELECT commits an entire country batch or none, using one JSON bind. */
+export async function recordReviewBatch(db: D1Like, s: Submission, items: AnyReviewItem[], actor: string, now: number): Promise<void> {
+  const first = items[0];
+  if (!first || items.length > 200 || items.some((item) => sourceFor(item.kind) !== sourceFor(first.kind))) throw new Error("COUNTRY_REVIEW_MIXED");
+  const insert = reviewInsert(s, first, actor, now);
+  const rows = items.map((item) => reviewInsert(s, item, actor, now).values);
+  const columns = insert.values.map((_, i) => `json_extract(value, '$[${i}]')`).join(", ");
+  await db.prepare(`${insert.sql} SELECT ${columns} FROM json_each(?)`).bind(JSON.stringify(rows)).run();
+}
+
 export { REVIEW_ITEMS, IT_REVIEW_ITEMS };

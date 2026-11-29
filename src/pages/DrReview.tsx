@@ -135,7 +135,8 @@ function Reasons({ reasons, extra }: { reasons: string[]; extra?: string }) {
   return (
     <details className="rv-checks rv-reasons" open data-testid="rv-reasons">
       <summary>بۆچی بڵاو نەکراوەتەوە ({all.length})</summary>
-      <ul>{all.map((r, i) => <li key={i}>{reasonCkb(r)}{reasonCkb(r) !== r && <> <code dir="ltr">{r}</code></>}</li>)}</ul>
+      <ul>{all.map((r, i) => <li key={i}>{reasonCkb(r) !== r || !/[a-z]/i.test(r) ? reasonCkb(r) : "پێویستی بە پشکنینی زیاترە؛ وردەکاری لە خوارەوەیە."}</li>)}</ul>
+      <details className="rv-technical"><summary>وردەکاریی تەکنیکی</summary><ul>{all.map((r, i) => <li key={i}><code dir="ltr">{r}</code></li>)}</ul></details>
     </details>
   );
 }
@@ -193,8 +194,8 @@ interface Decision { stage: Stage; outcome: "pass" | "fail"; reviewerName: strin
  */
 function BulkForm({ selected, eligibleCount, onSelectEligible, onClear, onSelectAll, total, onAutoReview, onSubmit, canPublish = false, testId = "review-form" }: {
   selected: number;
-  eligibleCount: (stage: Stage, outcome: "pass" | "fail") => number;
-  onSelectEligible: (stage: Stage, outcome: "pass" | "fail") => void;
+  eligibleCount: (stage: Stage, outcome: "pass" | "fail", reviewerName?: string) => number;
+  onSelectEligible: (stage: Stage, outcome: "pass" | "fail", reviewerName?: string) => void;
   onClear: () => void;
   onSelectAll: () => void;
   total: number;
@@ -222,6 +223,10 @@ function BulkForm({ selected, eligibleCount, onSelectEligible, onClear, onSelect
     } catch { setMsg({ kind: "err", text: ERR.NETWORK ?? "NETWORK" }); }
     finally { setBusy(false); }
   };
+  const chooseStage = (next: Stage) => {
+    if (busy) return;
+    setStage(next); setOutcome("pass"); setConfirm(false); setMsg(null);
+  };
   const id = `${testId}-h`;
   return (
     <section className="card rv-form" aria-labelledby={id} data-testid={testId}>
@@ -236,28 +241,42 @@ function BulkForm({ selected, eligibleCount, onSelectEligible, onClear, onSelect
         }}>پشکنینی خۆکاری هەموو</button>
       </div>
       {busy && <progress aria-label="پێشکەوتنی کار" />}
+      <p className="rv-guide">قۆناغێک هەڵبژێرە، بەڵگەی پشکنینی مرۆیی بنووسە، پاشان بە یەک دوگمە هەموو گونجاوەکان پەسەند بکە.</p>
+      <div className="rv-stage-choices" role="group" aria-label="قۆناغی پەسەندکردنی بەکۆمەڵ">
+        {STAGES.map((s, index) => <button key={s} type="button" className="rv-stage-choice" data-testid={`${testId}-stage-${s}`} aria-pressed={stage === s} disabled={busy} onClick={() => chooseStage(s)}>
+          <span className="rv-step-number" aria-hidden="true">{index + 1}</span>
+          <strong>{STAGE_LABEL[s].en}</strong>
+          <span>{STAGE_LABEL[s].who}</span>
+          <b>{eligibleCount(s, "pass", reviewer)} بابەتی ئامادە</b>
+          <small>{s === "TRANSLATION_REVIEW" ? "پشکنینی دەق و وەرگێڕان" : s === "EDUCATIONAL_REVIEW" ? "دوای وەرگێڕان؛ پشکنەرێکی جیاواز" : "دوای هەردوو پشکنین؛ بڕیاری کۆتایی"}</small>
+        </button>)}
+      </div>
+      <p className="rv-stage-help" role="status">{eligibleCount(stage, "pass", reviewer) === 0 ? "هێشتا هیچ بابەتێک بۆ ئەم قۆناغە ئامادە نییە؛ قۆناغەکانی پێشوو و هۆکارەکانی خوارەوە بپشکنە." : `${eligibleCount(stage, "pass", reviewer)} بابەت بۆ ${STAGE_LABEL[stage].en} ئامادەیە. هەموویان دەگرێتەوە، نەک تەنها ئەوەی لە پەڕەکە دەبینیت.`}</p>
       <div className="rv-grid">
-        <label>قۆناغ<select value={stage} onChange={(e) => setStage(e.target.value as Stage)}>{STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s].en} — {STAGE_LABEL[s].who}</option>)}</select></label>
-        <label>ئەنجام<select value={outcome} onChange={(e) => setOutcome(e.target.value as "pass" | "fail")}><option value="pass">تێپەڕی</option><option value="fail">ڕەتکردنەوە</option></select></label>
+        <label>ئەنجام<select value={outcome} onChange={(e) => { setOutcome(e.target.value as "pass" | "fail"); setConfirm(false); }}><option value="pass">تێپەڕی</option><option value="fail">ڕەتکردنەوە</option></select></label>
         <label>پشکنەر (ناوی تەواو)<input value={reviewer} onChange={(e) => setReviewer(e.target.value)} autoComplete="off" maxLength={80} dir="auto" /></label>
         <label>بەرواری پێداچوونەوە<input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="wide">بەڵگە (لیستی واژۆکراو، بەڵگەنامە، ئیمەیڵ)<input value={evidence} onChange={(e) => setEvidence(e.target.value)} autoComplete="off" maxLength={300} dir="auto" /></label>
         <label className="wide">تێبینی {outcome === "fail" ? "(پێویستە)" : "(ئارەزوومەندانە)"}<input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} dir="auto" /></label>
       </div>
-      {outcome === "pass" && <label className="rv-confirm"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} /> <span>دووپاتی دەکەمەوە کە کەسە ناوبراوەکە خۆی هەموو بابەتە هەڵبژێردراوەکانی وەک <b>{STAGE_LABEL[stage].who}</b> پشکنیوە و بەڵگەکە بوونی هەیە.</span></label>}
+      {outcome === "pass" && <label className="rv-confirm"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} /> <span>دووپاتی دەکەمەوە کە کەسە ناوبراوەکە خۆی هەموو بابەتەکانی ئەم بڕیارەی وەک <b>{STAGE_LABEL[stage].who}</b> پشکنیوە و بەڵگەکە بوونی هەیە.</span></label>}
       <div className="dr-actions">
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSelectEligible(stage, outcome)}>هەڵبژاردنی گونجاوەکان لە لیستەکە ({eligibleCount(stage, outcome)})</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSelectEligible(stage, outcome, reviewer)}>هەڵبژاردنی گونجاوەکان لە لیستەکە ({eligibleCount(stage, outcome, reviewer)})</button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onClear}>پاککردنەوە</button>
         <button type="button" className="btn btn-primary btn-sm" disabled={!canSubmit} onClick={() => void submit()} data-testid={`${testId === "review-form" ? "review" : testId}-submit`}>تۆمارکردنی بڕیار</button>
-        <button type="button" className="btn btn-primary btn-sm" aria-label={canPublish && stage === "APPROVED" ? "Publish & Activate All" : "Approve All Eligible"} disabled={busy || outcome !== "pass" || !confirm || reviewer.trim().length < 3 || evidence.trim().length < 8 || eligibleCount(stage, "pass") === 0} onClick={() => void submit(true)}>{canPublish && stage === "APPROVED" ? "پەسەندکردن و چالاککردنی هەموو گونجاوەکان" : "پەسەندکردنی هەموو گونجاوەکان"} ({eligibleCount(stage, "pass")})</button>
       </div>
+      <div className="rv-primary-action">
+        <button type="button" className="btn btn-primary" data-testid={`${testId}-approve-all`} data-action={canPublish && stage === "APPROVED" ? "Publish & Activate All" : "Approve All Eligible"} disabled={busy || outcome !== "pass" || !confirm || reviewer.trim().length < 3 || evidence.trim().length < 8 || eligibleCount(stage, "pass", reviewer) === 0} onClick={() => void submit(true)}>{canPublish && stage === "APPROVED" ? "پەسەندکردن و چالاککردنی هەموو گونجاوەکان" : "پەسەندکردنی هەموو گونجاوەکان"} ({eligibleCount(stage, "pass", reviewer)})</button>
+      </div>
+      <p className="small muted">تەنها بڕیاری پشکنینی ڕاستەقینە تۆمار دەکرێت. پشکنینی خۆکار جێگەی پشکنەری مرۆیی ناگرێتەوە.</p>
       {msg && <div className={`dr-msg ${msg.kind}`} role={msg.kind === "err" ? "alert" : "status"}>{msg.text}</div>}
     </section>
   );
 }
 
 /** Whether an item may take this decision now (the server checks the same and more). */
-const eligibleFor = (it: Item, stage: Stage, outcome: "pass" | "fail") => outcome === "fail" || (it.valid && it.stages[stage].state !== "pass" && (stage === "TRANSLATION_REVIEW"
+const eligibleFor = (it: Item, stage: Stage, outcome: "pass" | "fail", reviewerName = "") => outcome === "fail" || (it.valid
+  && (stage !== "EDUCATIONAL_REVIEW" || !reviewerName.trim() || it.stages.TRANSLATION_REVIEW.reviewer?.trim().toLowerCase() !== reviewerName.trim().toLowerCase()) && it.stages[stage].state !== "pass" && (stage === "TRANSLATION_REVIEW"
   || (stage === "EDUCATIONAL_REVIEW" ? it.stages.TRANSLATION_REVIEW.state === "pass" : it.stages.TRANSLATION_REVIEW.state === "pass" && it.stages.EDUCATIONAL_REVIEW.state === "pass")));
 
 export function DrReview({ api, onNeedStepUp }: Props) {
@@ -376,7 +395,7 @@ function ItemReview({ api, onNeedStepUp, data, load, kinds, source, tiles, rules
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const submit = async (d: Decision, allEligible = false): Promise<{ ok: boolean; text: string }> => {
-    const chosenIds = allEligible ? items.filter((i) => eligibleFor(i, d.stage, d.outcome)).map((i) => i.id) : [...sel];
+    const chosenIds = allEligible ? items.filter((i) => eligibleFor(i, d.stage, d.outcome, d.reviewerName)).map((i) => i.id) : [...sel];
     const run = async (): Promise<{ ok: boolean; text: string }> => {
       const r = await api("/api/dr/reviews", { ...d, ids: chosenIds });
       if (r.status === 200) { setSel(new Set()); await load(); return { ok: true, text: `${String(r.body.recorded)} بڕیار تۆمارکرا. بابەت تەنها کاتێک خۆکار بڵاو دەبێتەوە کە هەموو پێداچوونەوە پێویستەکان دروست بن.` }; }
@@ -429,8 +448,8 @@ function ItemReview({ api, onNeedStepUp, data, load, kinds, source, tiles, rules
     </div>
 
     <BulkForm canPublish selected={sel.size} total={items.length} onSelectAll={() => setSel(new Set(items.map((i) => i.id)))} onAutoReview={load}
-      eligibleCount={(stage, outcome) => items.filter((i) => eligibleFor(i, stage, outcome)).length}
-      onSelectEligible={(stage, outcome) => setSel(new Set(items.filter((i) => eligibleFor(i, stage, outcome)).map((i) => i.id)))}
+      eligibleCount={(stage, outcome, reviewerName) => items.filter((i) => eligibleFor(i, stage, outcome, reviewerName)).length}
+      onSelectEligible={(stage, outcome, reviewerName) => setSel(new Set(items.filter((i) => eligibleFor(i, stage, outcome, reviewerName)).map((i) => i.id)))}
       onClear={() => setSel(new Set())} onSubmit={submit} />
     <details className="card rv-form">
       <summary>ناچالاککردنی هەموو ناوەڕۆکی بڵاوکراوەی ئەم بەشە</summary>
@@ -491,7 +510,7 @@ function ItalyQuestionReview({ items, ready, pubReasons, ...props }: Props & {
   });
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const submit = async (d: Decision, allEligible = false): Promise<{ ok: boolean; text: string }> => {
-    const chosen = allEligible ? matching.filter((i) => eligibleFor(i, d.stage, d.outcome)) : items.filter((i) => sel.has(i.id));
+    const chosen = allEligible ? matching.filter((i) => eligibleFor(i, d.stage, d.outcome, d.reviewerName)) : items.filter((i) => sel.has(i.id));
     // Each question carries the fingerprint of the wording the reviewer saw on this screen.
     const body = { ...d, ids: chosen.map((i) => i.id), questionHashes: Object.fromEntries(chosen.map((i) => [i.id, i.hash])) };
     const run = async (): Promise<{ ok: boolean; text: string }> => {
@@ -519,8 +538,8 @@ function ItalyQuestionReview({ items, ready, pubReasons, ...props }: Props & {
           aria-label="گەڕان بە ناسنامە یان دەقی پرسیار" placeholder="ناسنامە یان دەقی پرسیار" />
       </div>
       <BulkForm testId="rv-italy-bulk" selected={sel.size} total={matching.length} onSelectAll={() => setSel(new Set(matching.map((i) => i.id)))} onAutoReview={props.load}
-        eligibleCount={(stage, outcome) => matching.filter((i) => eligibleFor(i, stage, outcome)).length}
-        onSelectEligible={(stage, outcome) => setSel(new Set(matching.filter((i) => eligibleFor(i, stage, outcome)).map((i) => i.id)))}
+        eligibleCount={(stage, outcome, reviewerName) => matching.filter((i) => eligibleFor(i, stage, outcome, reviewerName)).length}
+        onSelectEligible={(stage, outcome, reviewerName) => setSel(new Set(matching.filter((i) => eligibleFor(i, stage, outcome, reviewerName)).map((i) => i.id)))}
         onClear={() => setSel(new Set())} onSubmit={submit} />
       {message && <p className="dr-msg ok" role="status">{message}</p>}
       {matching.length === 0 && <p role="status">هیچ پرسیارێک نەدۆزرایەوە.</p>}

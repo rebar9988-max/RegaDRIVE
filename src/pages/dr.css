@@ -291,3 +291,15 @@
   .rv .rv-grid { grid-template-columns: minmax(0, 1fr); }
   .rv .rv-grid .wide { grid-column: 1; }
 }
+
+.rv-stage-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-block: 1rem; }
+.rv-stage-choice { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; min-width: 0; padding: 1rem; border: 1px solid #b8ddca; border-radius: 1rem; background: #fff; color: #163f30; font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.rv-stage-choice[aria-pressed="true"] { border: 2px solid #087f5b; padding: calc(1rem - 1px); background: #e6f7ee; box-shadow: 0 6px 18px #0b553c15; }
+.rv-stage-choice:focus-visible { outline: 3px solid #087f5b; outline-offset: 3px; }
+.rv-step-number { display: inline-grid; place-items: center; border-radius: 50%; width: 2rem; height: 2rem; background: #087f5b; color: #fff; font-weight: 700; }
+.rv-stage-choice small { line-height: 1.7; }
+.rv-stage-help { padding: .8rem; border-inline-start: 3px solid #087f5b; line-height: 1.8; }
+.rv-primary-action { margin-block: 1rem; }
+.rv-primary-action .btn { width: 100%; min-height: 3.5rem; white-space: normal; overflow-wrap: anywhere; }
+.rv-technical { margin-top: .75rem; font-size: .8rem; }
+@media (max-width: 600px) { .rv-stage-choices { grid-template-columns: minmax(0, 1fr); } }
