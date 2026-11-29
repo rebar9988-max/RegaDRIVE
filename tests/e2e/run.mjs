@@ -1103,6 +1103,25 @@ try {
     await page.getByLabel(/بەڵگە \(لیستی واژۆکراو/).fill("evidence-123");
     assert.equal(await page.locator("[data-testid=review-submit]").isDisabled(), true, "needs the confirmation");
     await page.getByLabel(/دووپاتی دەکەمەوە کە کەسە ناوبراوەکە/).check();
+    // Choosing a stage always needs a fresh attestation; same-person education is excluded.
+    const reviewForm = page.getByTestId("review-form");
+    const educationStep = page.getByTestId("review-form-stage-EDUCATIONAL_REVIEW");
+    const finalStep = page.getByTestId("review-form-stage-APPROVED");
+    assert.equal(await reviewForm.locator(".rv-stage-choice").count(), 3);
+    await educationStep.click();
+    assert.equal(await reviewForm.locator(".rv-confirm input").isChecked(), false);
+    assert.ok((await educationStep.textContent()).includes("0 بابەتی ئامادە"), "same translation reviewer cannot provide educational approval");
+    assert.equal(await page.getByTestId("review-form-approve-all").isDisabled(), true);
+    await page.getByLabel("پشکنەر (ناوی تەواو)").fill("Different Teacher");
+    assert.ok((await educationStep.textContent()).includes("1 بابەتی ئامادە"));
+    await reviewForm.locator(".rv-confirm input").check();
+    await finalStep.click();
+    assert.equal(await reviewForm.locator(".rv-confirm input").isChecked(), false);
+    assert.equal(await page.getByTestId("review-form-approve-all").isDisabled(), true, "no final approvals before both reviews");
+    await page.getByTestId("review-form-stage-TRANSLATION_REVIEW").click();
+    await page.getByLabel("پشکنەر (ناوی تەواو)").fill("Test Person");
+    await reviewForm.locator(".rv-confirm input").check();
+    assert.equal(await page.locator("[data-id=s102] .rv-technical").getAttribute("open"), null, "raw blocker codes are optional details");
     await axe(page, "/dr content review");
     await page.locator("[data-testid=review-submit]").click();
     await page.getByRole("alert").filter({ hasText: "سەرەتا پێداچوونەوەی وەرگێڕان دەبێت تێپەڕێت" }).waitFor();

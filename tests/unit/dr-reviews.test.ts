@@ -6,7 +6,7 @@ import { handleApi, type Env } from "../../worker/index";
 import migration from "../../migrations/0003_dr_admin.sql?raw";
 import reviewsMigration from "../../migrations/0006_dr_content_reviews.sql?raw";
 import itReviewsMigration from "../../migrations/0007_dr_content_reviews_italy.sql?raw";
-import { approvedContent, REVIEW_ITEMS } from "../../worker/dr/reviews";
+import { approvedContent, REVIEW_ITEMS, recordReviewBatch, parseSubmission } from "../../worker/dr/reviews";
 import { SIGNS } from "../../src/content/signs";
 import { IT_QUESTIONS } from "../../src/content/italy/questions";
 import { SIGN_QUIZ } from "../../src/content/signQuiz";
@@ -71,6 +71,23 @@ const AP = (ids: string[], o: Record<string, unknown> = {}) => flow(ids, { stage
 type Item = { id: string; kind: string; status: string; publishable: boolean; stages: Record<"TRANSLATION_REVIEW" | "EDUCATIONAL_REVIEW" | "APPROVED", { state: string; reviewer?: string; evidenceRef?: string }> };
 
 describe("/dr Content Review & Approval", () => {
+  it("records all 129 German items in one atomic SQL statement and rolls back a failing row", async () => {
+    const db = d1();
+    const sub = parseSubmission(TR(REVIEW_ITEMS.map((i) => i.id)));
+    if (typeof sub === "string") throw new Error(sub);
+    const rejected = REVIEW_ITEMS[1]!;
+    await db.prepare(`CREATE TRIGGER reject_review BEFORE INSERT ON dr_content_reviews WHEN NEW.content_id = '${rejected.id}' BEGIN SELECT RAISE(ABORT, 'test storage refusal'); END`).run();
+    await expect(recordReviewBatch(db, sub, REVIEW_ITEMS, "owner:test", T0)).rejects.toThrow();
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM dr_content_reviews").first()).toEqual({ n: 0 });
+    await db.prepare("DROP TRIGGER reject_review").run();
+    let queries = 0;
+    const counted = { prepare: (sql: string) => { queries++; return db.prepare(sql); } };
+    await recordReviewBatch(counted, sub, REVIEW_ITEMS, "owner:test", T0);
+    expect(queries).toBe(1);
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM dr_content_reviews").first()).toEqual({ n: 129 });
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM dr_it_content_reviews").first()).toEqual({ n: 0 });
+  });
+
   it("covers exactly the 40 signs and 89 sign-quiz questions, all unpublished while nothing is reviewed", async () => {
     expect(REVIEW_ITEMS.filter((i) => i.kind === "sign").length).toBe(40);
     expect(REVIEW_ITEMS.filter((i) => i.kind === "signQuiz").length).toBe(89);

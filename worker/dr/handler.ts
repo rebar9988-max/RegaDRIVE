@@ -9,7 +9,7 @@
 import { loadItalyCatalogue } from "../italy/catalogue";
 import { IT_IMPORT_MAX_ITEMS, parseItalyImport, runItalyImport } from "../italy/import";
 import { STAGING_PAGE_MAX, listStaging, parseStagingDecisions, parseStagingQuery, stagingBatchStatement, summariseStaging, validateStagingDecisions, rollbackStaging, saveStagingRecovery, loadStagingRecovery } from "../italy/stagingReview";
-import { evaluateAll, loadRowsWithState, parseSubmission, checkSubmission, checkReviewMetadata, recordReview, ALL_REVIEW_ITEMS, REVIEW_ITEM_BY_ID, REVIEW_TABLE, ROLE_FOR_STAGE, rulesVersionFor, sourceFor } from "./reviews";
+import { evaluateAll, loadRowsWithState, parseSubmission, checkSubmission, checkReviewMetadata, recordReviewBatch, ALL_REVIEW_ITEMS, REVIEW_ITEM_BY_ID, REVIEW_TABLE, ROLE_FOR_STAGE, rulesVersionFor, sourceFor } from "./reviews";
 import { IT_QUESTION_BY_ID, italyQuestionRows, italyQuestionsForReview, italyTranslationHistory, loadItalyQuestionDraft, parseTranslations, recordItalyQuestionReview, saveItalyQuestionEdit } from "./italyQuestionReview";
 import { KLASSE_B_RULES_2026 } from "../../src/lib/shared/exam";
 import type { D1Like } from "./db";
@@ -689,6 +689,7 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
       return reply({ ok: true, recorded });
     }
     const needed = [...new Set(sub.ids.map((id) => REVIEW_ITEM_BY_ID.get(id)).filter((i) => i !== undefined).map((i) => sourceFor(i.kind)))];
+    if (needed.length > 1) return reply({ error: "COUNTRY_REVIEW_MIXED" }, 422);
     if (needed.some((src) => !tablesReady[src])) {
       await audit(actor, action, "denied", { reason: "migration missing", tablesReady });
       return reply({ error: "REVIEW_TABLE_MISSING", tablesReady }, 503);
@@ -699,7 +700,7 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
       await audit(actor, action, "denied", { reason: "validation", first: errors.slice(0, 5), count: errors.length });
       return reply({ error: "REJECTED", errors: errors.slice(0, 20), rejectedCount: errors.length }, 422);
     }
-    for (const id of sub.ids) await recordReview(db, sub, REVIEW_ITEM_BY_ID.get(id)!, actor, now);
+    await recordReviewBatch(db, sub, sub.ids.map((id) => REVIEW_ITEM_BY_ID.get(id)!), actor, now);
     await audit(actor, action, "allowed", { count: sub.ids.length, reviewer: sub.reviewerName, evidence: sub.evidenceRef.slice(0, 120), ids: sub.ids.slice(0, 10) });
     return reply({ ok: true, recorded: sub.ids.length });
   }
