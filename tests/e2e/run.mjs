@@ -12,6 +12,9 @@ const require = createRequire(import.meta.url);
 const AXE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const PORT = 8788;
 const BASE = `http://127.0.0.1:${PORT}`;
+// Windows needs a shell to run npx (npx.cmd); Linux CI runs it directly, as before.
+const WIN = process.platform === "win32";
+const NPX = "npx";
 const OUT = "test-results";
 mkdirSync(OUT, { recursive: true });
 
@@ -33,9 +36,9 @@ const mailSink = createServer((req, res) => {
 const codeFor = (to) => /(\d{6})/.exec([...outbox].reverse().find((m) => m.to?.[0] === to)?.text ?? "")?.[1] ?? "";
 // Fresh local student database with the reviewed migrations (local only — never touches Cloudflare).
 rmSync(".wrangler/state", { recursive: true, force: true });
-execFileSync("npx", ["wrangler", "d1", "migrations", "apply", "regadrive-students", "--local", "-c", ".wrangler-e2e.json"], { stdio: "inherit", env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" } });
+execFileSync(NPX, ["wrangler", "d1", "migrations", "apply", "regadrive-students", "--local", "-c", ".wrangler-e2e.json"], { stdio: "inherit", shell: WIN, env: { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" } });
 
-const dev = spawn("npx", ["wrangler", "dev", "-c", ".wrangler-e2e.json", "--port", String(PORT), "--ip", "127.0.0.1", "--show-interactive-dev-session=false"], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+const dev = spawn(NPX, ["wrangler", "dev", "-c", ".wrangler-e2e.json", "--port", String(PORT), "--ip", "127.0.0.1", "--show-interactive-dev-session=false"], { stdio: ["ignore", "pipe", "pipe"], shell: WIN, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
 let devLog = "";
 dev.stdout.on("data", (d) => (devLog += d));
 dev.stderr.on("data", (d) => (devLog += d));
@@ -49,7 +52,10 @@ async function waitUp() {
 }
 
 const results = [];
+// E2E_ONLY=<text> runs only the tests whose name contains <text> (local debugging; CI runs everything).
+const ONLY = process.env.E2E_ONLY ?? "";
 async function test(name, fn) {
+  if (ONLY && !name.includes(ONLY)) return;
   const t = Date.now();
   try { await fn(); results.push({ name, ok: true }); console.log(`PASS ${name} (${Date.now() - t}ms)`); }
   catch (e) { results.push({ name, ok: false }); console.log(`FAIL ${name}\n  ${e?.stack ?? e}`); }
@@ -114,16 +120,16 @@ try {
       await page.waitForSelector("[data-testid=home]");
       assert.equal(await page.getAttribute("html", "dir"), "rtl");
       assert.equal(await page.getAttribute("html", "lang"), "ckb");
-      const logo = page.locator(".topbar .brand img");
+      const logo = page.locator(".site-banner .brand img");
       await logo.evaluate((img) => img.decode());
-      assert.equal(await page.locator('img[src="/brand/regadrive-logo.webp"]').count(), 1, "one home logo");
+      assert.equal(await page.locator('img[src="/brand/regadrive-banner.webp"]').count(), 1, "one home banner");
       const banner = await logo.boundingBox();
       assert.ok(Math.abs(banner.width / banner.height - 3) < 0.01, "banner keeps the original 3:1 ratio");
       if (await page.evaluate(() => innerWidth <= 640)) {
         const header = await page.locator(".topbar").boundingBox();
         const toolbar = await page.locator(".header-tools").first().boundingBox();
-        assert.ok(Math.abs(banner.width - Math.min(header.width, 480)) < 1, "banner fills its mobile header row");
-        assert.ok(toolbar.y >= banner.y + banner.height - 1, "controls sit below the art");
+        assert.ok(Math.abs(banner.width - header.width) < 1, "banner spans the full mobile width");
+        assert.ok(banner.y >= toolbar.y + toolbar.height - 1, "the banner sits directly under the header controls");
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.equal(overflow, 0, "no horizontal overflow");
@@ -510,7 +516,7 @@ try {
     await page.waitForTimeout(300);
     assert.equal(await page.locator("[data-testid=error-boundary]").count(), 0, "no crash");
     assert.ok((await page.textContent("main")).includes("Seite nicht gefunden") || (await page.textContent("main")).includes("نەدۆزرایەوە"), "missing-page state");
-    assert.equal(await page.locator(".topbar .brand").count(), 1);
+    assert.equal(await page.locator(".site-banner .brand").count(), 1);
     await ctx.close();
   });
 
@@ -546,7 +552,7 @@ try {
     await page2.waitForSelector("[data-testid=home]");
     await page2.locator('.sidenav a[href="/exam"]').click();
     await page2.locator("[data-testid=error-boundary]").waitFor();
-    assert.equal(await page2.locator(".topbar .brand").count(), 1, "the app shell stays usable");
+    assert.equal(await page2.locator(".site-banner .brand").count(), 1, "the app shell stays usable");
     await page2.locator('.sidenav a[href="/learn"]').click();
     await page2.locator(".lesson-list").waitFor();
     assert.equal(await page2.locator("[data-testid=error-boundary]").count(), 0, "navigating away clears the error");
@@ -559,8 +565,8 @@ try {
     await page.goto(`${BASE}/settings`);
     await page.waitForSelector("[data-testid=lang-ckb]");
     await page.addStyleTag({ content: "[data-testid=preview-banner] { display: none !important; }" });
-    const layout = () => page.evaluate(() => [".topbar .brand", ".sidenav", ".tabbar"].map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && r.width ? [Math.round(r.left), Math.round(r.right)] : null; }));
-    const detail = () => page.evaluate(() => [".topbar", ".topbar > :first-child", ".topbar .brand", ".topbar > :last-child", ".notification-menu"].map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return `${s}=${r ? `${Math.round(r.left)}..${Math.round(r.right)}` : "none"}`; }).join(" ") + ` scrollW=${document.documentElement.scrollWidth} clientW=${document.documentElement.clientWidth}`);
+    const layout = () => page.evaluate(() => [".site-banner .brand", ".sidenav", ".tabbar"].map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && r.width ? [Math.round(r.left), Math.round(r.right)] : null; }));
+    const detail = () => page.evaluate(() => [".topbar", ".header-rail > :first-child", ".site-banner .brand", ".header-rail > :last-child", ".notification-menu"].map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return `${s}=${r ? `${Math.round(r.left)}..${Math.round(r.right)}` : "none"}`; }).join(" ") + ` scrollW=${document.documentElement.scrollWidth} clientW=${document.documentElement.clientWidth}`);
     const before = await layout();
     const beforeDetail = await detail();
     for (const lang of ["kmr", "kmr-arab", "ar", "de", "ckb"]) {
@@ -582,8 +588,12 @@ try {
       await page.waitForSelector("[data-testid=home]");
       await page.addStyleTag({ content: "[data-testid=preview-banner] { display: none !important; }" });
       assert.equal(await page.locator(".language-switch").count(), 0, `${name}: no large language buttons on the home page`);
-      assert.equal(await page.locator(".topbar .brand-name").count(), 0, `${name}: no duplicate RegaDRIVE text in the header`);
-      assert.equal(await page.locator(".topbar .brand img").count(), 1, `${name}: the official logo stays`);
+      assert.equal(await page.locator(".site-header .brand-name").count(), 0, `${name}: no duplicate RegaDRIVE text in the header`);
+      assert.equal(await page.locator(".site-banner .brand img").count(), 1, `${name}: the official logo stays`);
+      // Owner rule (2026-11-26): header and banner are independent — no brand art inside the header,
+      // and exactly the four controls (notifications, language, menu, profile) on the rail.
+      assert.equal(await page.locator(".site-header .brand, .site-header img").count(), 0, `${name}: the header carries no brand art`);
+      assert.equal(await page.locator(".header-rail .icon-button").count(), 4, `${name}: four header controls`);
       const trigger = page.locator("[data-testid=header-lang-trigger]");
       assert.equal((await trigger.locator(".lang-code").textContent()).trim(), "CKB", `${name}: Sorani is the default`);
       const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -612,7 +622,7 @@ try {
       assert.equal(await panel.count(), 0, `${name}: Escape closes the selector`);
       assert.ok(await trigger.evaluate((el) => el === document.activeElement), `${name}: focus returns to the button`);
 
-      const headerBox = () => page.evaluate(() => [".topbar .brand", ".lang-trigger"].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }));
+      const headerBox = () => page.evaluate(() => [".site-banner .brand", ".lang-trigger"].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }));
       const before = await headerBox();
       for (const [id, code] of [["kmr", "KMR"], ["de", "DE"], ["ar", "AR"], ["ckb", "CKB"]]) {
         await trigger.click();
@@ -649,7 +659,7 @@ try {
       // The preview-only test banner (never shown in production) has a different length per language.
       await page.addStyleTag({ content: "[data-testid=preview-banner] { display: none !important; }" });
       // Horizontal edges and vertical positions: nothing may move sideways or up and down.
-      const boxes = () => page.evaluate(() => [".topbar .brand", ".lang-trigger", ".tabbar", ".sidenav", ".overview-card", ".learning-cta", ".home-menu"].map((sel) => {
+      const boxes = () => page.evaluate(() => [".site-banner .brand", ".lang-trigger", ".tabbar", ".sidenav", ".overview-card", ".learning-cta", ".home-menu"].map((sel) => {
         const el = document.querySelector(sel); const r = el?.getBoundingClientRect();
         return r && r.width > 0 ? [sel, r.left, r.right, r.top + scrollY, r.height] : [sel, null];
       }));
@@ -925,7 +935,7 @@ try {
       const wide = [...document.querySelectorAll("body *")].map((e) => ({ e, r: e.getBoundingClientRect() })).filter((x) => x.r.right > innerWidth + 1 || x.r.left < -1)
         .slice(0, 6).map((x) => `${x.e.tagName.toLowerCase()}.${String(x.e.className).slice(0, 40)}[${Math.round(x.r.left)},${Math.round(x.r.right)}]`);
       const bn = document.querySelector(".brand-name");
-      return { layout: [".topbar .brand", ".sidenav", ".tabbar"].map(box), innerWidth, docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      return { layout: [".site-banner .brand", ".sidenav", ".tabbar"].map(box), innerWidth, docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         vvScale: window.visualViewport?.scale, brandFont: bn ? getComputedStyle(bn).fontSize : null, brandDisplay: bn ? getComputedStyle(bn).display : null, wide };
     });
     const before = await snap();
@@ -1038,12 +1048,22 @@ try {
     };
     const posts = [];
     const edits = [];
+    const revoked = [];
     await ctx.route("**/api/dr/**", async (r) => {
       const u = new URL(r.request().url());
       const json = (status, body) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
       if (u.pathname === "/api/dr/session") return json(200, { authenticated: true, email: "re•••@gmail.com", expiresAt: Date.now() + 3600000, stepUpUntil: Date.now() + 600000 });
       if (u.pathname === "/api/dr/overview") return json(200, { now: Date.now(), owner: "re•••@gmail.com", system: { app: "regadrive", version: "t", contentMode: "production", colo: null }, database: { ok: true, latencyMs: 1, name: "regadrive-db", studentData: "off", activeSessions: 1, auditEntries: 0, logins24h: 0, denied24h: 0, codesSent24h: 0, mailFailures24h: 0, backups: 0 }, features: [], ai: [], content: {}, email: { owner: "x", from: "x", provider: "Resend", configured: true }, payments: null, security: { sessions: [], steppedUp: true, stepUpUntil: Date.now() + 600000, sessionExpiresAt: Date.now() + 3600000 }, backups: [] });
       if (u.pathname === "/api/dr/reviews" && r.request().method() === "GET") return json(200, { items, italyQuestions: [italy], tablesReady: { de: true, it: true }, counts: { total: 3, published: 1, awaiting: 1, inReview: 1, rejected: 0, signs: { total: 2, published: 0 }, signQuiz: { total: 1, published: 1 } }, history: [], rulesVersion: "test-rules", roles: {}, steppedUp: true });
+      if (u.pathname === "/api/dr/italy/catalogue") return json(200, { ok: true, total: 7020, rows: [], counts: { total: 7020, ckbApproved: 0, kmrArabApproved: 0, needsRevision: 0, pending: 7020, chapterNeedsReview: 0 }, pageMax: 100 });
+      if (u.pathname === "/api/dr/italy/catalogue/summary") return json(200, { ok: true, total: 7020, publishable: 0, catalogueBlockers: [], rowBlockers: {} });
+      if (u.pathname === "/api/dr/reviews/revoke") {
+        const body = JSON.parse(r.request().postData() ?? "{}");
+        revoked.push(body);
+        const target = items.find((i) => i.stages.APPROVED.rowId === body.rowId);
+        if (target) target.publishable = false;
+        return json(200, { ok: true });
+      }
       if (u.pathname === "/api/dr/reviews/translation") {
         if (r.request().method() === "GET") return json(200, { decisions: [], edits: [] });
         edits.push(JSON.parse(r.request().postData() ?? "{}"));
@@ -1058,10 +1078,18 @@ try {
       return json(404, { error: "NOT_FOUND" });
     });
     await page.goto(`${BASE}/dr`);
-    await page.getByRole("button", { name: "Content Review" }).click();
+    await page.getByRole("navigation", { name: "بەشەکانی بەڕێوەبەری" }).getByRole("button", { name: "پشکنینی مرۆیی" }).click();
     await page.locator("[data-testid=dr-review]").waitFor();
     assert.equal(await page.locator("[data-testid=review-item]").count(), 3);
     assert.equal(await page.locator("[data-testid=rv-signs]").textContent(), "0 / 2");
+    // Every number adds up: the total is Germany plus Italy, and the list says how many of the country's items it shows.
+    assert.equal(await page.locator("[data-testid=rv-total]").textContent(), "3");
+    assert.equal(await page.locator("[data-testid=rv-total-de]").textContent(), "3");
+    assert.equal(await page.locator("[data-testid=rv-total-it]").textContent(), "0");
+    await page.locator("[data-testid=rv-catalogue-total]").filter({ hasText: "7020" }).waitFor();
+    assert.ok((await page.locator("[data-testid=rv-shown]").textContent()).includes("3 بابەت پیشان دراوە لە 3"));
+    assert.ok(await page.locator("[data-id=s102] [data-testid=rv-reasons]").count() === 1, "the reasons an unpublished item is not live are shown");
+    assert.ok((await page.locator("[data-id=s102] [data-testid=rv-reasons]").textContent()).includes("هێشتا تێنەپەڕیوە"), "in Sorani");
     for (const st of ["TRANSLATION_REVIEW", "EDUCATIONAL_REVIEW", "APPROVED"]) assert.equal(await page.locator(`[data-id=s102] [data-testid=stage-${st}]`).count(), 1, `${st} shown`);
     const dirs = await page.locator("[data-id=s102] .rv-de, [data-id=s102] .rv-ckb").evaluateAll((els) => els.slice(0, 2).map((e) => [e.getAttribute("lang"), e.getAttribute("dir")]));
     assert.deepEqual(dirs, [["de", "ltr"], ["ckb", "rtl"]], "German LTR first, Sorani RTL below");
@@ -1075,6 +1103,25 @@ try {
     await page.getByLabel(/بەڵگە \(لیستی واژۆکراو/).fill("evidence-123");
     assert.equal(await page.locator("[data-testid=review-submit]").isDisabled(), true, "needs the confirmation");
     await page.getByLabel(/دووپاتی دەکەمەوە کە کەسە ناوبراوەکە/).check();
+    // Choosing a stage always needs a fresh attestation; same-person education is excluded.
+    const reviewForm = page.getByTestId("review-form");
+    const educationStep = page.getByTestId("review-form-stage-EDUCATIONAL_REVIEW");
+    const finalStep = page.getByTestId("review-form-stage-APPROVED");
+    assert.equal(await reviewForm.locator(".rv-stage-choice").count(), 3);
+    await educationStep.click();
+    assert.equal(await reviewForm.locator(".rv-confirm input").isChecked(), false);
+    assert.ok((await educationStep.textContent()).includes("0 بابەتی ئامادە"), "same translation reviewer cannot provide educational approval");
+    assert.equal(await page.getByTestId("review-form-approve-all").isDisabled(), true);
+    await page.getByLabel("پشکنەر (ناوی تەواو)").fill("Different Teacher");
+    assert.ok((await educationStep.textContent()).includes("1 بابەتی ئامادە"));
+    await reviewForm.locator(".rv-confirm input").check();
+    await finalStep.click();
+    assert.equal(await reviewForm.locator(".rv-confirm input").isChecked(), false);
+    assert.equal(await page.getByTestId("review-form-approve-all").isDisabled(), true, "no final approvals before both reviews");
+    await page.getByTestId("review-form-stage-TRANSLATION_REVIEW").click();
+    await page.getByLabel("پشکنەر (ناوی تەواو)").fill("Test Person");
+    await reviewForm.locator(".rv-confirm input").check();
+    assert.equal(await page.locator("[data-id=s102] .rv-technical").getAttribute("open"), null, "raw blocker codes are optional details");
     await axe(page, "/dr content review");
     await page.locator("[data-testid=review-submit]").click();
     await page.getByRole("alert").filter({ hasText: "سەرەتا پێداچوونەوەی وەرگێڕان دەبێت تێپەڕێت" }).waitFor();
@@ -1083,6 +1130,36 @@ try {
     assert.equal(posts.length, 2);
     assert.deepEqual({ stage: posts[0].stage, outcome: posts[0].outcome, ids: posts[0].ids, reviewerName: posts[0].reviewerName, confirm: posts[0].confirm }, { stage: "TRANSLATION_REVIEW", outcome: "pass", ids: ["s102"], reviewerName: "Test Person", confirm: true });
     await page.screenshot({ path: `${OUT}/dr-content-review-iphone.png`, fullPage: false });
+    // The confirmation sentence wraps as one paragraph, not as columns of broken words.
+    const confirmH = await page.locator("[data-testid=review-form] .rv-confirm span").evaluate((e) => e.getBoundingClientRect().width);
+    assert.ok(confirmH > 200, `confirmation text has room (${confirmH}px wide)`);
+    // Smallest phone and desktop: nothing scrolls sideways.
+    for (const [w, h, name] of [[320, 700, "320"], [1280, 900, "desktop"]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.locator("[data-testid=rv-reconcile]").scrollIntoViewIfNeeded();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `no horizontal overflow at ${name}`);
+      await page.screenshot({ path: `${OUT}/dr-content-review-${name}.png`, fullPage: false });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    // All selection covers the full matching dataset, including cards beyond the display limit.
+    for (let n = 0; n < 25; n++) items.push(item(`bulk-${n}`, "sign", "PUBLISHED", true,
+      { ...pending, APPROVED: { ...done("C Person"), rowId: 1000 + n, rowSource: "de" } }));
+    await page.locator('button[data-action="Auto Review All"]').click();
+    await page.locator('button[data-action="Select All"]').filter({ hasText: "28" }).waitFor();
+    await page.locator('button[data-action="Select All"]').click();
+    assert.ok((await page.getByTestId("review-form-selected").textContent()).startsWith("28 "));
+    assert.equal(await page.getByTestId("review-item").count(), 20);
+    await page.locator('button[data-action="Deselect All"]').click();
+    assert.ok((await page.getByTestId("review-form-selected").textContent()).startsWith("0 "));
+    await page.locator("summary").filter({ hasText: "ناچالاککردنی هەموو ناوەڕۆکی" }).click();
+    await page.getByLabel("هۆکاری ناچالاککردن", { exact: true }).fill("Owner requested deactivation");
+    await page.locator('button[data-action="Deactivate All"]').click();
+    await page.getByRole("status").filter({ hasText: "25 پەسەندکردن هەڵوەشێنرایەوە" }).waitFor();
+    assert.equal(revoked.length, 25);
+    assert.deepEqual(revoked.map((r) => r.rowId), Array.from({ length: 25 }, (_, n) => 1000 + n));
+    assert.ok(revoked.every((r) => r.source === "de" && r.reason === "Owner requested deactivation"));
+    await page.getByTestId("rv-country-it").click();
+    assert.equal(await page.locator("[data-testid=rv-kind-sign]").count(), 0, "Germany's lists are not offered inside Italy");
     await page.getByTestId("rv-kind-itQuestion").click();
     const panel = page.getByTestId("rv-italy-questions");
     const italyCard = panel.getByTestId("review-item");
@@ -1096,9 +1173,9 @@ try {
     assert.equal(await italyCard.count(), 1);
     await panel.getByRole("searchbox").fill("دەقێ بادینی");
     assert.equal(await italyCard.count(), 1);
-    await panel.getByRole("combobox").selectOption("approved");
+    await panel.getByTestId("rv-italy-filter").selectOption("approved");
     assert.equal(await italyCard.count(), 0);
-    await panel.getByRole("combobox").selectOption("pending");
+    await panel.getByTestId("rv-italy-filter").selectOption("pending");
     await italyCard.getByRole("button", { name: "دەستکاریکردنی وەرگێڕان" }).click();
     await italyCard.getByLabel("پرسیار بە سۆرانی").fill("دەقی دەستکاریکراوی سۆرانی");
     await italyCard.getByLabel("ناوی تەواوی پشکنەر").fill("Test Reviewer");
@@ -1111,6 +1188,119 @@ try {
     assert.equal(edits[0].questionHash, "review:fixture:0");
     await italyCard.getByText("مێژووی پشکنین و گۆڕانکارییەکان").click();
     await italyCard.getByText("هێشتا مێژوویەک تۆمار نەکراوە.").waitFor();
+    // Bulk: the selected Italian questions get one decision, each sent with the fingerprint of the wording shown.
+    const bulk = panel.getByTestId("rv-italy-bulk");
+    await italyCard.locator("input[type=checkbox]").first().check();
+    await bulk.getByLabel("پشکنەر (ناوی تەواو)").fill("Test Person");
+    await bulk.getByLabel(/بەڵگە \(لیستی واژۆکراو/).fill("evidence-123");
+    assert.equal(await bulk.getByTestId("rv-italy-bulk-submit").isDisabled(), true, "needs the confirmation");
+    await bulk.getByLabel(/دووپاتی دەکەمەوە کە کەسە ناوبراوەکە/).check();
+    await bulk.getByTestId("rv-italy-bulk-submit").click();
+    await bulk.getByRole("status").filter({ hasText: "بڕیار تۆمارکرا" }).waitFor();
+    const bulkPost = posts.at(-1);
+    assert.deepEqual({ ids: bulkPost.ids, hashes: bulkPost.questionHashes, reviewerName: bulkPost.reviewerName }, { ids: ["it-b-001"], hashes: { "it-b-001": italy.hash }, reviewerName: "Test Person" });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "Italian bulk form fits iPhone");
+    // The staged catalogue is part of Italy's review, reachable from the same screen.
+    await page.getByTestId("rv-kind-catalogue").click();
+    await page.locator("[data-testid=italy-catalogue-review]").waitFor();
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test("/dr Italy catalogue review: RTL cards on iPhone, automatic checks, publication blockers, approval only with a named reviewer (mocked owner session)", async () => {
+    const ctx = await browser.newContext({ ...devices["iPhone 13"], bypassCSP: true });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const row = (id, extra = {}) => ({
+      source_id: id, batch: "batch-001", question_it: "La distanza minima di sicurezza se si viaggia a 50 km/h deve essere di circa 14 metri", correct_answer: 1, answer_original: "VERO",
+      source_page: 1, source_group: "g", image: null, ckb: "دووریی سەلامەتی ٥٠ کم/کاتژمێر ١٤ مەتر", kmr_arab: "دویراتیا سلامەتیێ ٥٠ کم/دەمژمێر ١٤ مەتر", translation_notes: null,
+      ckb_status: "pending", kmr_arab_status: "pending", reviewer_name: null, review_date: null, chapter_draft: 4, chapter_confidence: null,
+      checks: { ckb: [], kmrArab: [], errors: 0, warnings: 0 }, blockers: ["CKB_NOT_APPROVED", "KMR_ARAB_NOT_APPROVED"], ...extra,
+    });
+    let rows = [
+      row("22578"),
+      row("21810", { image: "images/it_21810.jpg", chapter_confidence: "needs_review", checks: { ckb: [], kmrArab: [{ code: "SORANI_LETTER_IN_BADINI", severity: "error" }], errors: 1, warnings: 0 } }),
+    ];
+    const posts = [];
+    const listQueries = [];
+    await ctx.route("**/api/**", async (r) => {
+      const u = new URL(r.request().url());
+      const json = (status, body) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (u.pathname === "/api/dr/session") return json(200, { authenticated: true, email: "re•••@gmail.com", expiresAt: Date.now() + 3600000, stepUpUntil: Date.now() + 600000 });
+      if (u.pathname === "/api/dr/overview") return json(200, { now: Date.now(), owner: "re•••@gmail.com", system: { app: "regadrive", version: "t", contentMode: "production", colo: null }, database: { ok: true, latencyMs: 1, name: "regadrive-db", studentData: "off", activeSessions: 1, auditEntries: 0, logins24h: 0, denied24h: 0, codesSent24h: 0, mailFailures24h: 0, backups: 0 }, features: [], ai: [], content: {}, email: { owner: "x", from: "x", provider: "Resend", configured: true }, payments: null, security: { sessions: [], steppedUp: true, stepUpUntil: Date.now() + 600000, sessionExpiresAt: Date.now() + 3600000 }, backups: [] });
+      if (u.pathname === "/api/dr/italy/catalogue/summary") return json(200, { ok: true, total: 2, readyForHumanReview: 1, publishable: 0,
+        readyForFinalApproval: { total: 1, withWarnings: 0, byChapter: { "4": 1 } },
+        checks: { rowsWithErrors: 1, rowsWithWarnings: 0, rowsClean: 1, byCode: { SORANI_LETTER_IN_BADINI: { ckb: 0, kmrArab: 1 }, MISSING: { ckb: 0, kmrArab: 0 } } },
+        rowBlockers: { CKB_NOT_APPROVED: 2, KMR_ARAB_NOT_APPROVED: 2, AUTOMATIC_CHECK_ERROR: 1, CHAPTER_UNCONFIRMED: 1, IMAGE_RIGHTS_UNVERIFIED: 1, NEEDS_REVISION: 0 },
+        catalogueBlockers: ["TEXT_RIGHTS_UNVERIFIED", "NO_EXPLANATION", "NO_LEGAL_REFERENCE", "NOT_IN_REVIEW_PIPELINE", "IMAGES_NOT_HOSTED"] });
+      if (u.pathname === "/api/dr/italy/catalogue") listQueries.push(Object.fromEntries(u.searchParams));
+      if (u.pathname === "/api/dr/italy/catalogue") return json(200, { ok: true, total: rows.length, rows: rows.slice(Number(u.searchParams.get("offset") ?? 0), Number(u.searchParams.get("offset") ?? 0) + Number(u.searchParams.get("limit") ?? 25)), counts: { total: rows.length, ckbApproved: 0, kmrArabApproved: 0, needsRevision: 0, pending: 2, chapterNeedsReview: 1 }, pageMax: 100 });
+      if (u.pathname === "/api/dr/italy/catalogue/review") {
+        // The real server refuses any write without this header (403); the panel must send it.
+        if (r.request().headers()["x-dr-request"] !== "1") return json(403, { error: "FORBIDDEN" });
+        posts.push(JSON.parse(r.request().postData() ?? "{}")); return json(200, { ok: true, recorded: posts.at(-1).sourceIds.length, unknown: [] });
+      }
+      if (u.pathname.startsWith("/api/dr/")) return json(404, { error: "NOT_FOUND" });
+      return r.continue();
+    });
+    await page.goto(`${BASE}/dr`);
+    await page.getByRole("navigation", { name: "بەشەکانی بەڕێوەبەری" }).getByRole("button", { name: "بەڕێوەبردنی ناوەڕۆک" }).click();
+    const panel = page.locator("[data-testid=italy-catalogue-review]");
+    await panel.locator("[data-testid=italy-catalogue-row]").first().waitFor();
+    assert.equal(await panel.getAttribute("dir"), "rtl", "the Kurdish review panel is RTL even inside the English workbench");
+    assert.equal(await panel.locator("[data-testid=italy-catalogue-row]").count(), 2);
+    assert.equal(await panel.locator("td.it-cat-it").first().getAttribute("dir"), "ltr", "Italian stays an LTR island");
+    assert.equal(await panel.locator("[data-testid=italy-catalogue-publishable]").textContent().then((t) => t.includes("0")), true, "nothing is publishable");
+    assert.equal(await panel.locator("[data-testid=italy-catalogue-blocker]").count(), 5 + 5, "every catalogue-wide and every non-zero row blocker is listed");
+    assert.ok((await panel.locator("[data-testid=italy-catalogue-row-blockers]").first().textContent()).includes("سۆرانی پەسەند نەکراوە"), "each row says why it is not published");
+    // Phone: the rows are cards, nothing scrolls sideways.
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "no horizontal overflow on iPhone");
+    assert.equal(await panel.locator(".it-cat-table thead").evaluate((e) => e.getBoundingClientRect().height <= 1), true, "the table header is visually hidden on a phone");
+    // No decision without a named reviewer and evidence; never for a row with a check error.
+    const rowOk = panel.locator("[data-testid=italy-catalogue-row]").nth(0);
+    const rowErr = panel.locator("[data-testid=italy-catalogue-row]").nth(1);
+    await panel.locator("[data-testid=italy-catalogue-reviewer-needed]").waitFor();
+    assert.equal(await rowOk.getByRole("button", { name: "پەسەند", exact: true }).first().isDisabled(), true, "approval needs a reviewer");
+    await panel.getByLabel("ناوی تەواوی پێداچووەر").fill("Test Person");
+    await panel.getByLabel("سەرچاوەی بەڵگە").fill("signed-review-2026");
+    assert.equal(await rowOk.getByRole("button", { name: "پەسەند", exact: true }).first().isDisabled(), false);
+    assert.equal(await rowErr.getByRole("button", { name: "پەسەند", exact: true }).first().isDisabled(), true, "a row with a check error cannot be approved");
+    await rowErr.getByRole("checkbox").check();
+    assert.equal(await panel.getByRole("button", { name: "پەسەندکردنی هەردوو زمان" }).isDisabled(), true, "bulk approval refuses a selection with a check error");
+    await rowErr.getByRole("checkbox").uncheck();
+    await rowOk.getByRole("checkbox").check();
+    await axe(page, "/dr Italy catalogue review");
+    await panel.getByRole("button", { name: "پەسەندکردنی هەردوو زمان" }).click();
+    await panel.locator("[data-testid=italy-catalogue-msg]").filter({ hasText: "بادینی" }).waitFor();
+    assert.deepEqual(posts.map((p) => [p.language, p.status, p.sourceIds, p.reviewerName, p.evidenceRef]), [
+      ["ckb", "approved", ["22578"], "Test Person", "signed-review-2026"],
+      ["kmrArab", "approved", ["22578"], "Test Person", "signed-review-2026"],
+    ], "one decision per language, each with the named reviewer and evidence");
+    // Final-approval queue: count from the summary, one button per chapter, opens that chapter's ready rows.
+    const queue = panel.locator("[data-testid=italy-catalogue-queue]");
+    assert.equal(await queue.locator("[data-testid=italy-catalogue-queue-total]").textContent(), "1");
+    await queue.locator("[data-testid=italy-catalogue-queue-chapter]").first().click();
+    for (let i = 0; i < 50 && !(listQueries.at(-1)?.queue === "ready"); i++) await page.waitForTimeout(100);
+    const lastQuery = listQueries.at(-1);
+    assert.deepEqual({ queue: lastQuery.queue, chapter: lastQuery.chapter, limit: lastQuery.limit }, { queue: "ready", chapter: "4", limit: "100" }, "the queue opens the chapter's ready rows, 100 per page");
+    await panel.locator("[data-testid=italy-catalogue-row]").first().waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "queue view fits iPhone");
+    // Cross-page selection snapshots all IDs before status-changing writes, not just the visible page.
+    rows = Array.from({ length: 205 }, (_, i) => row(String(30000 + i)));
+    await panel.getByRole("button", { name: /^هەڵبژاردنی هەموو/ }).click();
+    await panel.locator(".it-cat-bulk strong").filter({ hasText: "205" }).waitFor();
+    assert.equal(await panel.locator("[data-testid=italy-catalogue-row]").count(), 2, "selection does not replace the visible page");
+    posts.length = 0;
+    await panel.getByRole("button", { name: "پەسەندکردنی هەردوو زمان" }).click();
+    await panel.getByRole("status").filter({ hasText: "410 / 410" }).waitFor();
+    assert.deepEqual(posts.map((p) => p.sourceIds.length), [100, 100, 5, 100, 100, 5]);
+    for (const language of ["ckb", "kmrArab"]) {
+      assert.deepEqual(posts.filter((p) => p.language === language).flatMap((p) => p.sourceIds), rows.map((r) => r.source_id), "each selected ID is submitted once per language");
+    }
+    await panel.getByRole("button", { name: "لابردنی هەموو هەڵبژاردنەکان" }).click();
+    assert.equal(await panel.locator(".it-cat-bulk strong").textContent(), "0");
+    await page.screenshot({ path: `${OUT}/dr-italy-catalogue-iphone.png`, fullPage: false });
     assert.deepEqual(errors, []);
     await ctx.close();
   });
@@ -1213,6 +1403,22 @@ try {
       assert.equal(await page.locator("[data-testid=italy-guide]").count(), 1, "the study guide offers one next step");
       assert.equal(await page.locator("[data-testid=italy-next-step]").count(), 1);
 
+
+      // The learner's own area is the fifth tab, free, and still carries the pages that sit under "More"
+      // in the German section, signed out as well as signed in.
+      const navSel = viewport.width >= 1100 ? ".sidenav" : ".tabbar";
+      assert.equal(await page.locator(`${navSel} a[href="/account"]`).count(), 1, "the learner's area sits in the primary navigation");
+      await page.locator(`${navSel} a[href="/account"]`).click();
+      await page.locator("[data-testid=signin-form]").waitFor();
+      assert.equal(await page.locator("[data-testid=account-free]").count(), 1, "the account area says it is free for everyone");
+      assert.equal(await page.locator("[data-testid=account-hub]").count(), 1, "the pages under More stay reachable from the account area");
+      for (const href of ["/progress", "/settings", "/signs", "/services", "/access", "/about"]) {
+        assert.equal(await page.locator(`[data-testid=account-hub] a[href="${href}"]`).count(), 1, `${href} stays reachable in the Italian section`);
+      }
+      await page.click("[data-testid=to-register]");
+      await page.locator("[data-testid=register-form]").waitFor();
+      assert.equal(await page.locator("[data-testid=account-free]").count(), 1, "registration says it is free too");
+      await axe(page, `italy account ${viewport.width}`);
 
       // Practice: answer, see the answer key, the explanation and the sign, and move on.
       await page.goto(`${BASE}/practice?chapter=1`);
@@ -1486,7 +1692,10 @@ try {
 
 } finally {
   await browser?.close();
-  dev.kill("SIGTERM");
+  // On Windows the dev server runs under a shell: end the whole process tree, or workerd keeps the
+  // local state folder locked for the next run.
+  if (WIN) { try { execFileSync("taskkill", ["/pid", String(dev.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* already gone */ } }
+  else dev.kill("SIGTERM");
   mailSink.close();
 }
 

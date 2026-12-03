@@ -8,7 +8,8 @@
  */
 import { loadItalyCatalogue } from "../italy/catalogue";
 import { IT_IMPORT_MAX_ITEMS, parseItalyImport, runItalyImport } from "../italy/import";
-import { evaluateAll, loadRowsWithState, parseSubmission, checkSubmission, checkReviewMetadata, recordReview, ALL_REVIEW_ITEMS, REVIEW_ITEM_BY_ID, REVIEW_TABLE, ROLE_FOR_STAGE, rulesVersionFor, sourceFor } from "./reviews";
+import { STAGING_PAGE_MAX, listStaging, parseStagingDecisions, parseStagingQuery, stagingBatchStatement, summariseStaging, validateStagingDecisions, rollbackStaging, saveStagingRecovery, loadStagingRecovery } from "../italy/stagingReview";
+import { evaluateAll, loadRowsWithState, parseSubmission, checkSubmission, checkReviewMetadata, recordReviewBatch, ALL_REVIEW_ITEMS, REVIEW_ITEM_BY_ID, REVIEW_TABLE, ROLE_FOR_STAGE, rulesVersionFor, sourceFor } from "./reviews";
 import { IT_QUESTION_BY_ID, italyQuestionRows, italyQuestionsForReview, italyTranslationHistory, loadItalyQuestionDraft, parseTranslations, recordItalyQuestionReview, saveItalyQuestionEdit } from "./italyQuestionReview";
 import { KLASSE_B_RULES_2026 } from "../../src/lib/shared/exam";
 import type { D1Like } from "./db";
@@ -28,6 +29,7 @@ export interface DrEnv {
   REGADRIVE_RESEND_API_KEY?: string;
   /** Owner-activated content database for the question bank. Not bound in production (wrangler.jsonc). */
   CONTENT_DB?: ContentDb;
+  STUDENT_DB?: D1Like;
   /** R2 `regadrive-media`: question images and videos (worker/content/media.ts). */
   MEDIA?: MediaBucket;
 }
@@ -157,13 +159,16 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
     return reply({ error: "FORBIDDEN" }, 403);
   }
 
+  const passive = req.method === "GET" && (path === "/api/dr/dashboard" || path === "/api/dr/overview")
+    && req.headers.get("x-dr-passive") === "1";
+
   // ── session ────────────────────────────────────────────────────────────
   const session = await (async (): Promise<SessionRow | null> => {
     const token = readCookie(req, SESSION_COOKIE);
     if (!token) return null;
     const row = await db.prepare("SELECT * FROM dr_sessions WHERE token_hash = ? AND revoked_at IS NULL").bind(await sha256Hex(token)).first<SessionRow>();
     if (!row || row.expires_at <= now || row.last_seen_at + SESSION_IDLE_MS <= now || row.email !== owner) return null;
-    if (now - row.last_seen_at > 60_000) {
+    if (!passive && now - row.last_seen_at > 60_000) {
       await db.prepare("UPDATE dr_sessions SET last_seen_at = ? WHERE token_hash = ?").bind(now, row.token_hash).run();
       row.last_seen_at = now;
     }
@@ -298,7 +303,7 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
     const dbLatencyMs = Date.now() - t0;
     const sessions = (await db.prepare("SELECT token_hash, created_at, last_seen_at, ip, user_agent FROM dr_sessions WHERE revoked_at IS NULL AND expires_at > ? AND last_seen_at > ? ORDER BY last_seen_at DESC LIMIT 20")
       .bind(now, now - SESSION_IDLE_MS).all<SessionRow>()).results.map((s) => ({ current: s.token_hash === session.token_hash, createdAt: s.created_at, lastSeenAt: s.last_seen_at, ip: s.ip, userAgent: s.user_agent }));
-    const backups = (await db.prepare("SELECT id, created_at, created_by, reason FROM dr_backups ORDER BY created_at DESC LIMIT 20").all()).results;
+    const backups = (await db.prepare("SELECT id, created_at, created_by, reason FROM dr_backups WHERE reason <> 'italy.catalogue.review' ORDER BY created_at DESC LIMIT 20").all()).results;
     const mailKey = !!env.REGADRIVE_RESEND_API_KEY || !!(await db.prepare("SELECT 1 AS x FROM dr_config WHERE key = 'resend_api_key'").first());
     return reply({
       now, owner: maskEmail(owner),
@@ -312,6 +317,32 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
       security: { sessions, steppedUp, stepUpUntil: session.step_up_until, sessionExpiresAt: Math.min(session.expires_at, session.last_seen_at + SESSION_IDLE_MS) },
       backups,
     });
+  }
+
+  if (path === "/api/dr/dashboard" && req.method === "GET") {
+    const content = env.CONTENT_DB;
+    const [de, it, students, progress, activity] = await Promise.all([
+      content?.prepare(`SELECT COUNT(*) AS questions,
+          (SELECT COUNT(*) FROM traffic_signs) AS signs,
+          (SELECT COUNT(*) FROM lessons) AS lessons,
+          (SELECT COUNT(*) FROM lessons WHERE publication_status = 'published') AS publishedLessons,
+          (SELECT COUNT(*) FROM vocabulary) AS vocabulary,
+          COUNT(CASE WHEN review_status = 'pending' THEN 1 END) AS pending,
+          COUNT(CASE WHEN review_status = 'draft' THEN 1 END) AS draft,
+          COUNT(CASE WHEN publication_status = 'published' THEN 1 END) AS published,
+          COUNT(CASE WHEN trim(prompt_ckb) <> '' AND trim(explanation_ckb) <> '' THEN 1 END) AS sorani
+        FROM questions WHERE country = 'DE'`).first().catch(() => null),
+      content?.prepare(`SELECT COUNT(CASE WHEN kind = 'question' THEN 1 END) AS questions,
+          COUNT(CASE WHEN kind = 'sign' THEN 1 END) AS signs,
+          COUNT(CASE WHEN kind = 'question' AND json_extract(payload, '$.publicationStatus') = 'published' THEN 1 END) AS published,
+          COUNT(CASE WHEN kind = 'question' AND trim(json_extract(payload, '$.prompt.ckb')) <> '' AND trim(json_extract(payload, '$.explanation.ckb')) <> '' THEN 1 END) AS sorani,
+          COUNT(CASE WHEN kind = 'question' AND trim(json_extract(payload, '$.prompt.kmrArab')) <> '' AND trim(json_extract(payload, '$.explanation.kmrArab')) <> '' THEN 1 END) AS badini
+        FROM italy_content WHERE country = 'IT'`).first().catch(() => null),
+      env.STUDENT_DB?.prepare("SELECT COUNT(*) AS total FROM students").first<{ total: number }>().catch(() => null),
+      env.STUDENT_DB?.prepare("SELECT COUNT(*) AS total FROM student_progress").first<{ total: number }>().catch(() => null),
+      db.prepare("SELECT id, at, action, result FROM dr_audit_log ORDER BY id DESC LIMIT 8").all(),
+    ]);
+    return reply({ de: de ?? null, it: it ?? null, students: students?.total ?? null, progress: progress?.total ?? null, activity: activity.results });
   }
 
   if (path === "/api/dr/content/status" && req.method === "GET") {
@@ -407,6 +438,86 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
     return reply({ ok: true, tablesReady: ready });
   }
 
+  if (path === "/api/dr/italy/catalogue" && req.method === "GET") {
+    // Read-only list of the staged Italian catalogue (italy_catalogue_staging): never published.
+    if (!env.CONTENT_DB) return reply({ error: "NO_CONTENT_DB" }, 503);
+    try {
+      return reply({ ok: true, ...(await listStaging(env.CONTENT_DB, parseStagingQuery(url.searchParams))), pageMax: STAGING_PAGE_MAX });
+    } catch {
+      return reply({ error: "STAGING_TABLE_MISSING", reason: "apply content migrations 0005 and 0006" }, 503);
+    }
+  }
+
+  if (path === "/api/dr/italy/catalogue/summary" && req.method === "GET") {
+    // Read-only: the automatic translation checks and the publication blockers of the whole staged
+    // catalogue. Machine checks never count as a review.
+    if (!env.CONTENT_DB) return reply({ error: "NO_CONTENT_DB" }, 503);
+    try {
+      return reply({ ok: true, ...(await summariseStaging(env.CONTENT_DB)) });
+    } catch {
+      return reply({ error: "STAGING_TABLE_MISSING", reason: "apply content migrations 0005 and 0006" }, 503);
+    }
+  }
+
+  if (path === "/api/dr/italy/catalogue/review" && req.method === "POST") {
+    // Translation decisions for one or several selected staged questions (one language, one status, one
+    // named reviewer). Changes review statuses only; the staging table cannot publish.
+    let value: unknown;
+    try { value = await req.json(); } catch { return reply({ error: "BAD_REQUEST" }, 400); }
+    // Review date is authoritative server time, never a caller supplied/backdated value.
+    const decisions = parseStagingDecisions(typeof value === "object" && value !== null
+      ? { ...value, reviewedOn: new Date(now).toISOString().slice(0, 10) } : value);
+    if (typeof decisions === "string") return reply({ error: decisions, max: STAGING_PAGE_MAX }, 400);
+    const first = decisions[0];
+    if (!first) return reply({ error: "NO_ITEMS" }, 400);
+    const action = `italy.catalogue.review.${first.language}.${first.status}`;
+    if (!steppedUp) return needStepUp(action);
+    if (!env.CONTENT_DB) return reply({ error: "NO_CONTENT_DB" }, 503);
+    const invalid = checkReviewMetadata(first, new Date(now).toISOString().slice(0, 10));
+    if (invalid) {
+      await audit(actor, action, "denied", { ids: decisions.slice(0, 10).map((d) => d.sourceId), count: decisions.length, reason: invalid });
+      return reply({ error: invalid }, 422);
+    }
+    const unknown: string[] = [];
+    const operationId = randomHex(16);
+    const before: { source_id: string; status: string; reviewer_name: string | null; review_date: string | null; review_notes: string | null }[] = [];
+    const column = first.language === "ckb" ? "ckb_status" : "kmr_arab_status";
+    try {
+      const blocked = await validateStagingDecisions(env.CONTENT_DB, decisions);
+      if (blocked) {
+        await audit(actor, action, "denied", { ids: blocked.ids, count: decisions.length, reason: blocked.error });
+        return reply(blocked, blocked.error === "UNKNOWN_ITEM" ? 404 : 422);
+      }
+      const previous = await env.CONTENT_DB.prepare(`SELECT source_id, ${column} AS status, reviewer_name, review_date, review_notes FROM italy_catalogue_staging WHERE country = 'IT' AND source_id IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(decisions.map((d) => d.sourceId)))
+        .all<{ source_id: string; status: string; reviewer_name: string | null; review_date: string | null; review_notes: string | null }>();
+      before.push(...previous.results);
+      for (const decision of decisions) decision.note = `${decision.note} [operation:${operationId}]`;
+      // Save recovery material before writing content; both stores already exist.
+      await saveStagingRecovery(db, operationId, actor, now, { language: first.language, before });
+      await audit(actor, "italy.catalogue.prepare", "allowed", { operationId, count: before.length, language: first.language });
+      // One atomic SQL statement avoids 100 individual D1 write queries.
+      await stagingBatchStatement(env.CONTENT_DB, decisions, actor).run();
+    } catch { return reply({ error: "STAGING_TABLE_MISSING" }, 503); }
+    const recorded = decisions.length - unknown.length;
+    await audit(actor, action, recorded > 0 ? "allowed" : "denied", { recorded, unknown: unknown.slice(0, 10), reviewer: first.reviewerName, evidence: first.evidenceRef.slice(0, 120), operationId });
+    if (recorded === 0) return reply({ error: "UNKNOWN_ITEM", unknown }, 404);
+    return reply({ ok: true, recorded, unknown, operationId });
+  }
+
+  if (path === "/api/dr/italy/catalogue/rollback" && req.method === "POST") {
+    if (!steppedUp) return needStepUp("italy.catalogue.rollback");
+    if (!env.CONTENT_DB) return reply({ error: "NO_CONTENT_DB" }, 503);
+    let body: { operationId?: string };
+    try { body = await req.json(); } catch { return reply({ error: "BAD_REQUEST" }, 400); }
+    if (!body || typeof body.operationId !== "string" || !/^[a-f0-9]{32}$/.test(body.operationId)) return reply({ error: "BAD_REQUEST" }, 400);
+    const snapshot = await loadStagingRecovery(db, body.operationId);
+    if (!snapshot) return reply({ error: "UNKNOWN_OPERATION" }, 404);
+    const restored = await rollbackStaging(env.CONTENT_DB, snapshot.language, snapshot.before, body.operationId, actor, now);
+    await audit(actor, "italy.catalogue.rollback", restored ? "allowed" : "denied", { operationId: body.operationId, restored });
+    return restored ? reply({ ok: true, restored }) : reply({ error: "ROLLBACK_CONFLICT" }, 409);
+  }
+
   if (path === "/api/dr/italy/import" && (req.method === "POST" || req.method === "GET")) {
     // Owner import of the Italian catalogue into the content database. Storing is not publishing: every
     // item still has to pass the three human review stages before a learner sees it.
@@ -468,10 +579,11 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
     try { body = await req.json(); } catch { return reply({ error: "BAD_REQUEST" }, 400); }
     if (typeof body.id !== "string") return reply({ error: "BAD_REQUEST" }, 400);
     if (!steppedUp) return needStepUp("backup.restore");
-    const row = await db.prepare("SELECT snapshot FROM dr_backups WHERE id = ?").bind(body.id).first<{ snapshot: string }>();
+    const row = await db.prepare("SELECT snapshot FROM dr_backups WHERE id = ? AND reason <> 'italy.catalogue.review'").bind(body.id).first<{ snapshot: string }>();
     if (!row) return reply({ error: "NOT_FOUND" }, 404);
     let items: { key: string; state: FeatureState }[];
     try { items = JSON.parse(row.snapshot); } catch { return reply({ error: "CORRUPT_BACKUP" }, 422); }
+    if (!Array.isArray(items)) return reply({ error: "CORRUPT_BACKUP" }, 422);
     const valid = items.filter((i) => featureByKey(i.key)?.controllable && ["ON", "OFF", "LOCKED"].includes(i.state));
     const safety = await snapshot(`before restore of ${body.id}`);
     await db.prepare("DELETE FROM dr_feature_states").run();
@@ -522,16 +634,20 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
     const { rows, ready: tablesReady } = await loadRowsWithState(db);
     const states = new Map(evaluateAll(rows).map((x) => [x.id, x]));
     const items = ALL_REVIEW_ITEMS.map((i) => ({ ...states.get(i.id)!, checks: i.checks, valid: i.valid, sourceRefs: i.sourceRefs, contentVersion: i.contentVersion }));
+    const country = () => ({ total: 0, published: 0, awaiting: 0, inReview: 0, rejected: 0 });
     const counts = { total: items.length, published: 0, awaiting: 0, inReview: 0, rejected: 0,
       signs: { total: 0, published: 0 }, signQuiz: { total: 0, published: 0 },
-      itSigns: { total: 0, published: 0 }, itQuestions: { total: 0, published: 0 } };
+      itSigns: { total: 0, published: 0 }, itQuestions: { total: 0, published: 0 },
+      // Germany and Italy apart, so every number on the screen adds up to `total` (owner question 2026-11-28).
+      byCountry: { de: country(), it: country() } };
     for (const x of items) {
       const k = x.kind === "sign" ? "signs" : x.kind === "signQuiz" ? "signQuiz" : x.kind === "itSign" ? "itSigns" : "itQuestions";
-      counts[k].total++;
-      if (x.publishable) { counts.published++; counts[k].published++; }
-      else if (x.status === "REJECTED") counts.rejected++;
-      else if (x.status === "AWAITING_REVIEW") counts.awaiting++;
-      else counts.inReview++;
+      const c = counts.byCountry[sourceFor(x.kind)];
+      counts[k].total++; c.total++;
+      if (x.publishable) { counts.published++; counts[k].published++; c.published++; }
+      else if (x.status === "REJECTED") { counts.rejected++; c.rejected++; }
+      else if (x.status === "AWAITING_REVIEW") { counts.awaiting++; c.awaiting++; }
+      else { counts.inReview++; c.inReview++; }
     }
     const history = rows.slice(-300).reverse();
     const italyQuestions = tablesReady.it ? await italyQuestionsForReview(db, rows) : [];
@@ -546,23 +662,34 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
     const action = `review.${sub.stage}.${sub.outcome}`;
     if (!steppedUp) return needStepUp(action);
     const { rows, ready: tablesReady } = await loadRowsWithState(db);
-    const italyId = sub.ids.find((id) => IT_QUESTION_BY_ID.has(id));
-    if (italyId) {
+    const italyIds = sub.ids.filter((id) => IT_QUESTION_BY_ID.has(id));
+    if (italyIds.length > 0) {
       if (!tablesReady.it) return reply({ error: "REVIEW_TABLE_MISSING" }, 503);
-      if (sub.ids.length !== 1) return reply({ error: "ITALY_REVIEW_SINGLE_QUESTION" }, 400);
-      const draft = await loadItalyQuestionDraft(db, IT_QUESTION_BY_ID.get(italyId)!);
-      const questionHash = (body as { questionHash?: unknown }).questionHash;
-      if (questionHash !== draft.item.hash) return reply({ error: "STALE_TRANSLATION" }, 409);
-      const invalid = checkSubmission(sub, draft.item, italyQuestionRows(draft, rows), reviewToday);
-      if (invalid) {
-        await audit(actor, action, "denied", { id: italyId, reason: invalid });
-        return reply({ error: invalid }, 422);
+      // Italian questions are reviewed on their editable draft wording, so they are never mixed with other items.
+      if (italyIds.length !== sub.ids.length) return reply({ error: "ITALY_REVIEW_MIXED" }, 400);
+      // Each question carries the fingerprint of the wording the reviewer saw: one `questionHash` for a single
+      // question, or `questionHashes: { id: hash }` for a selection. A changed wording refuses the whole batch.
+      const raw = body as { questionHash?: unknown; questionHashes?: unknown };
+      const hashes = raw.questionHashes && typeof raw.questionHashes === "object" ? raw.questionHashes as Record<string, unknown> : {};
+      const seen = (id: string) => (italyIds.length === 1 && raw.questionHash !== undefined ? raw.questionHash : hashes[id]);
+      const drafts = await Promise.all(italyIds.map((id) => loadItalyQuestionDraft(db, IT_QUESTION_BY_ID.get(id)!)));
+      const stale = drafts.filter((d) => seen(d.item.id) !== d.item.hash).map((d) => d.item.id);
+      if (stale.length) return reply({ error: "STALE_TRANSLATION", stale }, 409);
+      const errors: { id: string; error: string }[] = [];
+      for (const d of drafts) { const e = checkSubmission(sub, d.item, italyQuestionRows(d, rows), reviewToday); if (e) errors.push({ id: d.item.id, error: e }); }
+      if (errors.length) {
+        await audit(actor, action, "denied", { ids: italyIds.slice(0, 10), reason: errors[0]!.error, count: errors.length });
+        // All or nothing: one refused question records nothing for the others.
+        return reply({ error: italyIds.length === 1 ? errors[0]!.error : "REJECTED", errors: errors.slice(0, 20), rejectedCount: errors.length }, 422);
       }
-      if (!await recordItalyQuestionReview(db, draft, sub, actor, now)) return reply({ error: "STALE_TRANSLATION" }, 409);
-      await audit(actor, action, "allowed", { ids: [italyId], reviewer: sub.reviewerName, questionHash });
-      return reply({ ok: true, recorded: 1 });
+      let recorded = 0;
+      for (const d of drafts) if (await recordItalyQuestionReview(db, d, sub, actor, now)) recorded++;
+      await audit(actor, action, recorded ? "allowed" : "denied", { ids: italyIds.slice(0, 10), count: italyIds.length, recorded, reviewer: sub.reviewerName, evidence: sub.evidenceRef.slice(0, 120) });
+      if (recorded < drafts.length) return reply({ error: "STALE_TRANSLATION", recorded }, 409);
+      return reply({ ok: true, recorded });
     }
     const needed = [...new Set(sub.ids.map((id) => REVIEW_ITEM_BY_ID.get(id)).filter((i) => i !== undefined).map((i) => sourceFor(i.kind)))];
+    if (needed.length > 1) return reply({ error: "COUNTRY_REVIEW_MIXED" }, 422);
     if (needed.some((src) => !tablesReady[src])) {
       await audit(actor, action, "denied", { reason: "migration missing", tablesReady });
       return reply({ error: "REVIEW_TABLE_MISSING", tablesReady }, 503);
@@ -573,7 +700,7 @@ export async function handleDr(req: Request, env: DrEnv, deps: DrDeps = {}): Pro
       await audit(actor, action, "denied", { reason: "validation", first: errors.slice(0, 5), count: errors.length });
       return reply({ error: "REJECTED", errors: errors.slice(0, 20), rejectedCount: errors.length }, 422);
     }
-    for (const id of sub.ids) await recordReview(db, sub, REVIEW_ITEM_BY_ID.get(id)!, actor, now);
+    await recordReviewBatch(db, sub, sub.ids.map((id) => REVIEW_ITEM_BY_ID.get(id)!), actor, now);
     await audit(actor, action, "allowed", { count: sub.ids.length, reviewer: sub.reviewerName, evidence: sub.evidenceRef.slice(0, 120), ids: sub.ids.slice(0, 10) });
     return reply({ ok: true, recorded: sub.ids.length });
   }
