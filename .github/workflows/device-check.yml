@@ -21,7 +21,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      - name: Install browsers (bounded retry)
+        timeout-minutes: 12
+        run: for i in 1 2 3; do timeout --kill-after=10s 220 npx playwright install --with-deps chromium webkit && exit 0; echo "attempt $i timed out"; sleep 10; done; exit 1
       - name: Production on phone, tablet and desktop
         run: node scripts/device-check.mjs
       - name: Dependency audit
