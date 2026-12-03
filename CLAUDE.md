@@ -7,3 +7,7 @@
 - **Content:** original questions keep `questionCode: null` and stay `reviewStatus` ≠ `approved` until a qualified human review (`docs/CONTENT_REVIEW.md`).
 - **Before merging:** `npm run lint && npm run typecheck && npm test && npm run check:migrations && npm run build && npm run check:worker && node scripts/preflight.mjs && npm run test:e2e`.
 - Report only verified results.
+
+## Permanent speed and efficiency rule (owner instruction, 2026-12-03)
+
+Maximum Speed • Minimum Tokens • Maximum Quality, in every session and task. No delays or unnecessary questions; read only relevant files; reuse existing code; run independent tasks in parallel; use the lowest effort that fits; fix causes of slow CI/CD. Flow: implement → test → merge → deploy → live verify. Very short final report. This never relaxes project isolation, security, required checks, approval requirements, other rules or quality.
