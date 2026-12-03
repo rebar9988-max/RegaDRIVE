@@ -4,8 +4,9 @@ import { useApp } from "./state";
 import { T } from "./strings";
 import { CONTENT_MODE } from "./content";
 import { Bi, useBiText } from "../components/Bi";
+import { SiteHeader } from "../components/SiteHeader";
+import { SiteBanner } from "../components/SiteBanner";
 import { Icon, type IconName } from "../components/Icon";
-import { LanguageMenu } from "../components/LanguageMenu";
 import type { Bilingual } from "../content/types";
 import type { CountryId } from "./settings";
 
@@ -17,13 +18,21 @@ const TABS: { href: string; icon: IconName; t: Bilingual }[] = [
   { href: "/exam", icon: "exam", t: T.nav.exam },
   { href: "/more", icon: "more", t: T.nav.more },
 ];
-/** Italy's tabs: its own start screen, its own practice, its signs. Nothing German is linked here. */
+/**
+ * Italy's tabs: start, lessons, practice, exam, and the learner's own area. They point at Italy's own
+ * screens; nothing German is linked here.
+ *
+ * The fifth tab is the account, not "More": registering and signing in are free and belong one tap away,
+ * not two. The pages that sit under "More" in the German section are listed inside that area
+ * (src/pages/Account.tsx), signed in or not, so nothing becomes unreachable. The German navigation keeps
+ * "More" unchanged (owner instruction 2026-11-12).
+ */
 const IT_TABS: { href: string; icon: IconName; t: Bilingual }[] = [
   { href: "/", icon: "home", t: T.nav.home },
+  { href: "/learn", icon: "book", t: T.nav.learn },
   { href: "/practice", icon: "check", t: T.nav.practice },
   { href: "/exam", icon: "exam", t: T.nav.exam },
-  { href: "/signs", icon: "sign", t: T.nav.signs },
-  { href: "/more", icon: "more", t: T.nav.more },
+  { href: "/account", icon: "user", t: T.nav.account },
 ];
 export const MORE_LINKS: { href: string; icon: IconName; t: Bilingual }[] = [
   { href: "/account", icon: "user", t: T.nav.account },
@@ -36,8 +45,8 @@ export const MORE_LINKS: { href: string; icon: IconName; t: Bilingual }[] = [
   { href: "/about", icon: "info", t: T.nav.about },
 ];
 
-/** Links under "More" that exist for a country. German lessons, vocabulary and progress are not part of the Italian section yet. */
-const IT_MORE_HREFS = new Set(["/account", "/settings", "/services", "/access", "/about"]);
+/** Links under "More" that exist for a country. German vocabulary is not part of the Italian section. */
+const IT_MORE_HREFS = new Set(["/account", "/progress", "/settings", "/signs", "/services", "/access", "/about"]);
 export const moreLinksFor = (country: CountryId | null) => (country === "IT" ? MORE_LINKS.filter((l) => IT_MORE_HREFS.has(l.href)) : MORE_LINKS);
 export const tabsFor = (country: CountryId | null) => (country === "IT" ? IT_TABS : TABS);
 
@@ -45,7 +54,7 @@ const isActive = (path: string, href: string) => (href === "/" ? path === "/" : 
 
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePath();
-  const { online, saveError, settings } = useApp();
+  const { saveError, settings } = useApp();
   const tabs = tabsFor(settings.country);
   const moreLinks = moreLinksFor(settings.country);
   const label = useBiText();
@@ -53,26 +62,12 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="app">
       <a className="skip-link" href="#main">{label({ ckb: "بازدان بۆ ناوەڕۆک", de: "Zum Inhalt springen", kmr: "Here naverokê", ar: "انتقل إلى المحتوى" })}</a>
-      <header className="topbar">
-        <Link href="/" className="brand" aria-label="RegaDRIVE">
-          <img src="/brand/regadrive-logo.webp" width={2172} height={724} alt="" />
-        </Link>
-        <div className="header-tools">
-          <Link href="/account" className="icon-button" aria-label={label(T.nav.account)}><Icon name="user" /></Link>
-          <Link href="/more" className="icon-button" aria-label={label(T.nav.more)}><Icon name="more" /></Link>
-        </div>
-        <div className="header-tools">
-          <LanguageMenu />
-          {!online && <span className="offline-pill" role="status" data-testid="offline-pill">{label(T.offline)}</span>}
-          <details className="notification-menu">
-            <summary className="icon-button" aria-label={label({ ckb: "ئاگادارییەکان", de: "Hinweise", kmr: "Agahdarî", ar: "تنبيهات" })}><Icon name="bell" /></summary>
-            <div className="notification-panel"><Bi t={{ ckb: "فێربوون لە هەنگاوێکی بچووکەوە دەست پێ دەکات. ئامانجی ڕۆژانەت لە پەڕەی سەرەکی ببینە.", de: "Lernen beginnt mit einem kleinen Schritt. Dein Tagesziel findest du auf der Startseite.", kmr: "Fêrbûn bi gaveke biçûk dest pê dike. Armanca xwe ya rojane li rûpela destpêkê bibîne.", ar: "يبدأ التعلّم بخطوة صغيرة. ستجد هدفك اليومي في الصفحة الرئيسية." }} /><Link href="/">{label(T.nav.home)}</Link></div>
-          </details>
-        </div>
-      </header>
+      <SiteHeader />
+      <SiteBanner />
       <div className="layout">
         <nav className="sidenav" aria-label={label({ ckb: "ڕێنیشاندەری سەرەکی", de: "Hauptnavigation", kmr: "Navîgasyona sereke", ar: "التنقل الرئيسي" })}>
-          {[...tabs.filter((t) => t.href !== "/more"), ...moreLinks].map((l) => (
+          {/* Every destination is listed once: a tab that is also a "More" link (Italy's account tab) is not repeated. */}
+          {[...tabs.filter((t) => t.href !== "/more"), ...moreLinks].filter((l, i, all) => all.findIndex((o) => o.href === l.href) === i).map((l) => (
             <Link key={l.href} href={l.href} className="navlink" aria-current={isActive(path, l.href) ? "page" : undefined}>
               <Icon name={l.icon} /><Bi t={l.t} />
             </Link>

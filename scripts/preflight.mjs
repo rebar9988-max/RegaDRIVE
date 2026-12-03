@@ -26,9 +26,9 @@ if (stage === "deploy") {
   gate(branch === "main", `deploying from production branch main (got '${branch}')`);
 }
 
-// 2. Payments and production database OFF
-for (const k of ["PAYMENTS_ENABLED", "CHECKOUT_ENABLED", "LIVE_PAYMENT_WEBHOOKS_ENABLED", "PURCHASE_REQUIRED", "DATABASE_PRODUCTION_ENABLED",
-  "OFFICIAL_QUESTION_BANK_ENABLED", "CONTENT_ADMIN_ENABLED", "CONTENT_IMPORT_EXECUTION_ENABLED", "PUBLIC_OFFICIAL_MOCK_EXAMS_ENABLED", "CONTENT_AUTO_SYNC_ENABLED", "SUBSCRIPTIONS_ENABLED"]) gate(v[k] === "false", `${k}=false`);
+// 2. Owner activated content on 2026-11-23. Payment gates remain closed.
+for (const k of ["PAYMENTS_ENABLED", "CHECKOUT_ENABLED", "LIVE_PAYMENT_WEBHOOKS_ENABLED", "PURCHASE_REQUIRED", "CONTENT_AUTO_SYNC_ENABLED", "SUBSCRIPTIONS_ENABLED"]) gate(v[k] === "false", `${k}=false`);
+for (const k of ["DATABASE_PRODUCTION_ENABLED", "OFFICIAL_QUESTION_BANK_ENABLED", "CONTENT_ADMIN_ENABLED", "CONTENT_IMPORT_EXECUTION_ENABLED", "PUBLIC_OFFICIAL_MOCK_EXAMS_ENABLED"]) gate(v[k] === "true", `${k}=true (owner activation 2026-11-23)`);
 gate(!Object.keys(v).some((k) => k.startsWith("OWNER_")), "no owner activation present in config");
 // Allowed D1 bindings: the owner-approved (2026-11-07) /dr database, and the owner-approved (2026-11-11) separate
 // student-accounts database, and the owner-approved (2026-11-12) separate content database. They stay different
@@ -58,6 +58,10 @@ gate(!v.AI_OPENROUTER_MODEL || v.AI_OPENROUTER_MODEL.endsWith(":free"), "OpenRou
 // 4. Build integrity and content licensing gate
 const info = existsSync("dist/build-info.json") ? JSON.parse(readFileSync("dist/build-info.json", "utf8")) : null;
 gate(info !== null && existsSync("dist/index.html") && existsSync("dist/brand/regadrive-logo.webp"), "production build with official logo present");
+gate(existsSync("dist/brand/regadrive-banner.webp") && existsSync("dist/brand/regadrive-banner-1200.webp"), "banner artwork present in both sizes");
+// Owner rule (2026-11-26): the identity is green and white. The red-and-white logo was deleted and
+// must never be shipped again, so a build that carries one of its files does not go out.
+gate(!existsSync("dist/brand/regadrive-logo.png") && !existsSync("dist/brand/regadrive-logo.svg"), "no red-and-white logo files in the build");
 gate(info?.contentMode === "production", "build is a production content build (no unapproved preview content)");
 gate(v.CONTENT_MODE === "production", "Worker CONTENT_MODE=production");
 // Owner instruction 2026-11-12: the import / licence / media preview is part of the /dr owner workbench. It must

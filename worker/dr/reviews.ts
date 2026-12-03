@@ -11,7 +11,8 @@ import { CONTENT_REGISTRY } from "../../src/content/registry";
 import { publicationGate, type ContentRecord, type ReviewRecord } from "../../src/content/pipeline";
 import { SIGN_QUIZ } from "../../src/content/signQuiz";
 import { REVIEW_ITEMS, type ReviewItem } from "../../src/content/reviewItems";
-import { IT_REVIEW_ITEMS, type ItReviewItem } from "../../src/content/italy/reviewItems";
+import { IT_REVIEW_ITEMS, itReviewItemsFor, type ItReviewItem } from "../../src/content/italy/reviewItems";
+import { loadItalyCatalogue } from "../italy/catalogue";
 import { IT_CONTENT_REGISTRY, IT_RULES_VERSION } from "../../src/content/italy/registry";
 import { IT_QUESTIONS } from "../../src/content/italy/questions";
 import { KLASSE_B_RULES_2026 } from "../../src/lib/shared/exam";
@@ -151,8 +152,8 @@ export async function loadRowsWithState(db: D1Like): Promise<RowsState> {
   };
 }
 
-export function evaluateAll(rows: ReviewRow[]): ItemState[] {
-  return ALL_REVIEW_ITEMS.map((i) => evaluate(i, rows));
+export function evaluateAll(rows: ReviewRow[], italyItems: ItReviewItem[] = IT_REVIEW_ITEMS): ItemState[] {
+  return [...REVIEW_ITEMS, ...italyItems].map((i) => evaluate(i, rows));
 }
 
 export interface ApprovedContent {
@@ -166,16 +167,22 @@ export interface ApprovedContent {
   ready: Record<ReviewSource, boolean>;
 }
 
-/** Public: ids (with fingerprint) of everything the gate lets through. Fail closed: any error means nothing. */
-export async function approvedContent(db: D1Like | undefined): Promise<ApprovedContent> {
+/**
+ * Public: ids (with fingerprint) of everything the gate lets through. Fail closed: any error means
+ * nothing. The Italian bank is read from the content database when the owner has imported one, so an
+ * imported and reviewed item is published without a code change.
+ */
+export async function approvedContent(db: D1Like | undefined, contentDb?: D1Like): Promise<ApprovedContent> {
   const empty = () => ({ signs: {} as Record<string, string>, signQuiz: {} as Record<string, string>, itSigns: {} as Record<string, string>, itQuestions: {} as Record<string, string> });
   const out: ApprovedContent = { ok: false, ...empty(), ready: { de: false, it: false } };
   if (!db) return out;
   try {
     const { rows, ready } = await loadRowsWithState(db);
     out.ready = ready;
+    const catalogue = await loadItalyCatalogue(contentDb);
+    const italyItems = itReviewItemsFor(catalogue.questions, catalogue.signs);
     // A bank whose table could not be read publishes nothing, whatever the other bank does.
-    for (const st of evaluateAll(rows)) {
+    for (const st of evaluateAll(rows, italyItems)) {
       if (!st.publishable || !ready[sourceFor(st.kind)]) continue;
       out[st.kind === "sign" ? "signs" : st.kind === "signQuiz" ? "signQuiz" : st.kind === "itSign" ? "itSigns" : "itQuestions"][st.id] = st.hash;
     }
@@ -203,10 +210,8 @@ export function parseSubmission(body: unknown): Submission | string {
 /** Returns an error code, or null when the submission may be recorded for this item. */
 export function checkSubmission(s: Submission, item: AnyReviewItem | undefined, rows: ReviewRow[], today: string): string | null {
   if (!item) return "UNKNOWN_ITEM";
-  if (s.reviewerName.length < 3 || s.reviewerName.length > 80 || NOT_A_HUMAN.test(s.reviewerName)) return "REVIEWER_NAME_INVALID";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s.reviewedOn) || s.reviewedOn > today || s.reviewedOn < EARLIEST_REVIEW_DATE) return "REVIEW_DATE_INVALID";
-  if (s.evidenceRef.length < 8 || s.evidenceRef.length > 300) return "EVIDENCE_REQUIRED";
-  if (s.note.length > 500) return "NOTE_TOO_LONG";
+  const metadataError = checkReviewMetadata(s, today);
+  if (metadataError) return metadataError;
   if (s.outcome === "fail") return s.note.length < 5 ? "NOTE_REQUIRED_FOR_FAIL" : null;
   if (!s.confirm) return "CONFIRMATION_REQUIRED";
   if (!item.valid) return "VALIDATION_FAILED";
@@ -217,11 +222,35 @@ export function checkSubmission(s: Submission, item: AnyReviewItem | undefined, 
   return null;
 }
 
+export function checkReviewMetadata(s: Pick<Submission, "reviewerName" | "reviewedOn" | "evidenceRef" | "note">, today: string): string | null {
+  if (s.reviewerName.length < 3 || s.reviewerName.length > 80 || NOT_A_HUMAN.test(s.reviewerName)) return "REVIEWER_NAME_INVALID";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s.reviewedOn) || s.reviewedOn > today || s.reviewedOn < EARLIEST_REVIEW_DATE) return "REVIEW_DATE_INVALID";
+  if (s.evidenceRef.length < 8 || s.evidenceRef.length > 300) return "EVIDENCE_REQUIRED";
+  if (s.note.length > 500) return "NOTE_TOO_LONG";
+  return null;
+}
+
+export function reviewInsert(s: Submission, item: AnyReviewItem, actor: string, now: number) {
+  return {
+    sql: `INSERT INTO ${REVIEW_TABLE[sourceFor(item.kind)]} (content_id, content_kind, content_hash, content_version, stage, outcome, reviewer_name, reviewer_role, reviewed_on, evidence_ref, note, rules_version, recorded_by, recorded_at)`,
+    values: [item.id, item.kind, item.hash, item.contentVersion, s.stage, s.outcome, s.reviewerName, ROLE_FOR_STAGE[s.stage], s.reviewedOn, s.evidenceRef, s.note,
+      s.stage === "EDUCATIONAL_REVIEW" && s.outcome === "pass" ? rulesVersionFor(item.kind) : null, actor, now],
+  };
+}
+
 export async function recordReview(db: D1Like, s: Submission, item: AnyReviewItem, actor: string, now: number): Promise<void> {
-  await db.prepare(`INSERT INTO ${REVIEW_TABLE[sourceFor(item.kind)]} (content_id, content_kind, content_hash, content_version, stage, outcome, reviewer_name, reviewer_role, reviewed_on, evidence_ref, note, rules_version, recorded_by, recorded_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(item.id, item.kind, item.hash, item.contentVersion, s.stage, s.outcome, s.reviewerName, ROLE_FOR_STAGE[s.stage], s.reviewedOn, s.evidenceRef, s.note,
-      s.stage === "EDUCATIONAL_REVIEW" && s.outcome === "pass" ? rulesVersionFor(item.kind) : null, actor, now).run();
+  const { sql, values } = reviewInsert(s, item, actor, now);
+  await db.prepare(`${sql} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(...values).run();
+}
+
+/** One INSERT/SELECT commits an entire country batch or none, using one JSON bind. */
+export async function recordReviewBatch(db: D1Like, s: Submission, items: AnyReviewItem[], actor: string, now: number): Promise<void> {
+  const first = items[0];
+  if (!first || items.length > 200 || items.some((item) => sourceFor(item.kind) !== sourceFor(first.kind))) throw new Error("COUNTRY_REVIEW_MIXED");
+  const insert = reviewInsert(s, first, actor, now);
+  const rows = items.map((item) => reviewInsert(s, item, actor, now).values);
+  const columns = insert.values.map((_, i) => `json_extract(value, '$[${i}]')`).join(", ");
+  await db.prepare(`${insert.sql} SELECT ${columns} FROM json_each(?)`).bind(JSON.stringify(rows)).run();
 }
 
 export { REVIEW_ITEMS, IT_REVIEW_ITEMS };

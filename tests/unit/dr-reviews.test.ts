@@ -6,8 +6,9 @@ import { handleApi, type Env } from "../../worker/index";
 import migration from "../../migrations/0003_dr_admin.sql?raw";
 import reviewsMigration from "../../migrations/0006_dr_content_reviews.sql?raw";
 import itReviewsMigration from "../../migrations/0007_dr_content_reviews_italy.sql?raw";
-import { approvedContent, REVIEW_ITEMS } from "../../worker/dr/reviews";
+import { approvedContent, REVIEW_ITEMS, recordReviewBatch, parseSubmission } from "../../worker/dr/reviews";
 import { SIGNS } from "../../src/content/signs";
+import { IT_QUESTIONS } from "../../src/content/italy/questions";
 import { SIGN_QUIZ } from "../../src/content/signQuiz";
 
 // D1 is SQLite: run the real migration on node:sqlite behind the D1 statement interface.
@@ -67,9 +68,26 @@ const flow = (ids: string[], over: Record<string, unknown> = {}) => ({ ids, outc
 const TR = (ids: string[], o: Record<string, unknown> = {}) => flow(ids, { stage: "TRANSLATION_REVIEW", reviewerName: "Test Translator Alpha", evidenceRef: "signed-list-2026-11-07.pdf", ...o });
 const ED = (ids: string[], o: Record<string, unknown> = {}) => flow(ids, { stage: "EDUCATIONAL_REVIEW", reviewerName: "Test Instructor Beta", evidenceRef: "fahrlehrer-protokoll-2026-11-07", ...o });
 const AP = (ids: string[], o: Record<string, unknown> = {}) => flow(ids, { stage: "APPROVED", reviewerName: "Test Owner Gamma", evidenceRef: "owner-approval-2026-11-07", ...o });
-type Item = { id: string; kind: string; status: string; publishable: boolean };
+type Item = { id: string; kind: string; status: string; publishable: boolean; stages: Record<"TRANSLATION_REVIEW" | "EDUCATIONAL_REVIEW" | "APPROVED", { state: string; reviewer?: string; evidenceRef?: string }> };
 
 describe("/dr Content Review & Approval", () => {
+  it("records all 129 German items in one atomic SQL statement and rolls back a failing row", async () => {
+    const db = d1();
+    const sub = parseSubmission(TR(REVIEW_ITEMS.map((i) => i.id)));
+    if (typeof sub === "string") throw new Error(sub);
+    const rejected = REVIEW_ITEMS[1]!;
+    await db.prepare(`CREATE TRIGGER reject_review BEFORE INSERT ON dr_content_reviews WHEN NEW.content_id = '${rejected.id}' BEGIN SELECT RAISE(ABORT, 'test storage refusal'); END`).run();
+    await expect(recordReviewBatch(db, sub, REVIEW_ITEMS, "owner:test", T0)).rejects.toThrow();
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM dr_content_reviews").first()).toEqual({ n: 0 });
+    await db.prepare("DROP TRIGGER reject_review").run();
+    let queries = 0;
+    const counted = { prepare: (sql: string) => { queries++; return db.prepare(sql); } };
+    await recordReviewBatch(counted, sub, REVIEW_ITEMS, "owner:test", T0);
+    expect(queries).toBe(1);
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM dr_content_reviews").first()).toEqual({ n: 129 });
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM dr_it_content_reviews").first()).toEqual({ n: 0 });
+  });
+
   it("covers exactly the 40 signs and 89 sign-quiz questions, all unpublished while nothing is reviewed", async () => {
     expect(REVIEW_ITEMS.filter((i) => i.kind === "sign").length).toBe(40);
     expect(REVIEW_ITEMS.filter((i) => i.kind === "signQuiz").length).toBe(89);
@@ -193,6 +211,102 @@ describe("/dr Content Review & Approval", () => {
     expect(Object.keys((await approvedContent(t.env.DB)).signQuiz)).toEqual([q]);
     await t.env.DB!.prepare("UPDATE dr_content_reviews SET rules_version = 'old-rules' WHERE content_id = ? AND stage = 'EDUCATIONAL_REVIEW'").bind(q).run();
     expect((await approvedContent(t.env.DB)).signQuiz).toEqual({});
+  });
+
+  it("reviews the Italian wording through all three stages without granting learner publication", async () => {
+    const t = setup();
+    await t.login();
+    const id = IT_QUESTIONS[0]!.id;
+    const list = () => t.call("/api/dr/reviews");
+    const draft = async () => ((await list()).body.italyQuestions as (Item & { hash: string })[]).find((item) => item.id === id)!;
+    const initial = await draft();
+    const submit = (decision: Record<string, unknown>) => t.call("/api/dr/reviews", { body: { ...decision, questionHash: initial.hash } });
+    expect(initial.status).toBe("AWAITING_REVIEW");
+    expect((await submit(AP([id]))).body.error).toBe("BOTH_REVIEWS_FIRST");
+    expect((await submit(TR([id, SIGNS[0]!.id]))).status).toBe(400);
+    for (const decision of [TR([id]), ED([id]), AP([id])]) expect((await submit(decision)).status).toBe(200);
+    expect(await draft()).toMatchObject({ status: "APPROVED", publishable: false });
+    expect((await approvedContent(t.db)).itQuestions).toEqual({});
+    expect((await submit(AP([id], { outcome: "fail", note: "The reviewer found an error." }))).status).toBe(200);
+    expect((await draft()).status).toBe("REJECTED");
+    const history = await t.call(`/api/dr/reviews/translation?id=${id}`);
+    expect(history.body.decisions).toHaveLength(4);
+  });
+
+  it("counts Germany and Italy apart, and the two add up to the total (149 = 129 + 20)", async () => {
+    const t = setup();
+    await t.login();
+    const r = await t.call("/api/dr/reviews");
+    const counts = r.body.counts as { total: number; byCountry: Record<"de" | "it", { total: number; published: number; awaiting: number; inReview: number; rejected: number }> };
+    expect(counts.byCountry.de.total).toBe(40 + 89);
+    expect(counts.byCountry.it.total).toBe(8 + IT_QUESTIONS.length);
+    expect(counts.byCountry.de.total + counts.byCountry.it.total).toBe(counts.total);
+    expect(counts.total).toBe((r.body.items as unknown[]).length);
+    for (const c of Object.values(counts.byCountry)) expect(c.published + c.awaiting + c.inReview + c.rejected).toBe(c.total);
+  });
+
+  it("records one decision for several Italian questions only when every one of them may take it", async () => {
+    const t = setup();
+    await t.login();
+    const [a, b] = [IT_QUESTIONS[0]!.id, IT_QUESTIONS[1]!.id];
+    const drafts = async () => new Map(((await t.call("/api/dr/reviews")).body.italyQuestions as (Item & { hash: string })[]).map((i) => [i.id, i]));
+    const d0 = await drafts();
+    const hashes = { [a]: d0.get(a)!.hash, [b]: d0.get(b)!.hash };
+    const post = (decision: Record<string, unknown>) => t.call("/api/dr/reviews", { body: decision });
+    // Mixed with a German item, a missing fingerprint, or an approval before the reviews: nothing is recorded.
+    expect((await post({ ...TR([a, SIGNS[0]!.id]), questionHashes: hashes })).body.error).toBe("ITALY_REVIEW_MIXED");
+    expect((await post({ ...TR([a, b]), questionHashes: { [a]: hashes[a] } })).status).toBe(409);
+    const refused = await post({ ...AP([a, b]), questionHashes: hashes });
+    expect(refused.status).toBe(422);
+    expect(refused.body).toMatchObject({ error: "REJECTED", rejectedCount: 2 });
+    expect((await post({ ...TR([a, b], { reviewerName: "AI reviewer" }), questionHashes: hashes })).status).toBe(422);
+    expect([...(await drafts()).values()].every((i) => i.stages.TRANSLATION_REVIEW.state === "pending")).toBe(true);
+    // A valid batch is recorded for both, each as its own row with the named reviewer and evidence.
+    expect((await post({ ...TR([a, b]), questionHashes: hashes })).body).toMatchObject({ ok: true, recorded: 2 });
+    const after = await drafts();
+    for (const id of [a, b]) expect(after.get(id)!.stages.TRANSLATION_REVIEW).toMatchObject({ state: "pass", reviewer: "Test Translator Alpha", evidenceRef: "signed-list-2026-11-07.pdf" });
+    // All or nothing: one question that is not ready refuses the whole selection.
+    const c = IT_QUESTIONS[2]!.id;
+    const mixed = await post({ ...ED([a, c]), questionHashes: { [a]: after.get(a)!.hash, [c]: after.get(c)!.hash } });
+    expect(mixed.body).toMatchObject({ error: "REJECTED", errors: [{ id: c, error: "TRANSLATION_REVIEW_FIRST" }] });
+    expect((await drafts()).get(a)!.stages.EDUCATIONAL_REVIEW.state).toBe("pending");
+    // Editorial decisions never publish an Italian question.
+    expect((await approvedContent(t.db)).itQuestions).toEqual({});
+    const audit = (await t.call("/api/dr/audit?limit=50")).body.entries as { action: string; result: string }[];
+    expect(audit.filter((x) => x.action === "review.TRANSLATION_REVIEW.pass" && x.result === "allowed")).toHaveLength(1);
+    expect(audit.some((x) => x.action === "review.APPROVED.pass" && x.result === "denied")).toBe(true);
+  });
+
+  it("records only human translation edits, resets the review for new wording, and rejects stale writes", async () => {
+    const t = setup();
+    const question = IT_QUESTIONS[0]!;
+    const id = question.id;
+    const route = "/api/dr/reviews/translation";
+    const metadata = TR([id]);
+    expect((await t.call(route, { body: { id } })).status).toBe(401);
+    await t.login();
+    const draft = async () => ((await t.call("/api/dr/reviews")).body.italyQuestions as (Item & { hash: string })[]).find((item) => item.id === id)!;
+    const initial = await draft();
+    expect((await t.call("/api/dr/reviews", { body: { ...metadata, questionHash: initial.hash } })).status).toBe(200);
+    const original = { prompt: { ckb: question.prompt.ckb, kmrArab: question.prompt.kmrArab }, explanation: { ckb: question.explanation.ckb, kmrArab: question.explanation.kmrArab } };
+    const revised = { ...original, prompt: { ...original.prompt, ckb: "دەقی تاقیکردنەوەی سۆرانی" } };
+    const edit = { ...metadata, id, questionHash: initial.hash, translations: revised };
+    expect((await t.call(route, { body: edit, header: false })).status).toBe(403);
+    expect((await t.call(route, { body: edit, now: T0 + 11 * 60_000 })).body.error).toBe("STEP_UP_REQUIRED");
+    expect((await t.call(route, { body: { ...edit, id: SIGNS[0]!.id } })).status).toBe(404);
+    expect((await t.call(route, { body: { ...edit, translations: original } })).body.error).toBe("NO_TRANSLATION_CHANGES");
+    expect((await t.call(route, { body: { ...edit, translations: { ...revised, prompt: { ...revised.prompt, ckb: "invalid" } } } })).status).toBe(422);
+    const attempts = await Promise.all([t.call(route, { body: edit }), t.call(route, { body: edit })]);
+    expect(attempts.map((attempt) => attempt.status).sort()).toEqual([200, 409]);
+    expect((await t.call("/api/dr/reviews", { body: { ...AP([id]), questionHash: initial.hash } })).status).toBe(409);
+    const edited = await draft();
+    expect(edited).toMatchObject({ status: "AWAITING_REVIEW", translations: revised });
+    expect(edited.hash).not.toBe(initial.hash);
+    expect(question.prompt.ckb).toBe(original.prompt.ckb);
+    const history = await t.call(`${route}?id=${id}`);
+    expect(history.body.edits).toEqual([expect.objectContaining({ reviewerName: "Test Translator Alpha", reviewedOn: metadata.reviewedOn, before: original, after: revised })]);
+    expect(history.body.decisions).toHaveLength(1);
+    expect((await approvedContent(t.db)).itQuestions).toEqual({});
   });
 
   it("fails closed: no database or an unmigrated database publishes nothing", async () => {
