@@ -1409,7 +1409,11 @@ try {
       const navSel = viewport.width >= 1100 ? ".sidenav" : ".tabbar";
       assert.equal(await page.locator(`${navSel} a[href="/account"]`).count(), 1, "the learner's area sits in the primary navigation");
       await page.locator(`${navSel} a[href="/account"]`).click();
-      await page.locator("[data-testid=signin-form]").waitFor();
+      await page.locator("[data-testid=signin-form]").waitFor().catch(async (error) => {
+        const flagsNow = await (await fetch(`${BASE}/api/flags`)).text();
+        console.log(`DIAG ${viewport.width} url=${page.url()} flags=${flagsNow} errors=${errors.join("|")} text=${(await page.locator("body").innerText()).slice(0, 600).replace(/\n/g, " / ")}`);
+        throw error;
+      });
       assert.equal(await page.locator("[data-testid=account-free]").count(), 1, "the account area says it is free for everyone");
       assert.equal(await page.locator("[data-testid=account-hub]").count(), 1, "the pages under More stay reachable from the account area");
       for (const href of ["/progress", "/settings", "/signs", "/services", "/access", "/about"]) {
