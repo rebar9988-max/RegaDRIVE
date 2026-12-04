@@ -68,7 +68,7 @@ jobs:
       - name: Reject superseded deployment runs
         timeout-minutes: 1
         run: node scripts/check-current-release.mjs
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
