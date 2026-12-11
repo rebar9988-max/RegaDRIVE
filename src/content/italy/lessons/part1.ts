@@ -36,7 +36,7 @@ export const IT_LESSONS_1_4: ItLesson[] = [
       ckb: "لە ئۆتۆسترادایی و هاتوچۆ خاو دەبێتەوە. لەینی ڕاست پڕە، banchina بەتاڵە: ناتوانی بەکاری بهێنی، چونکە banchina لەینی ڕۆیشتن نییە.",
       kmrArab: "تو ل ئۆتۆسترادایێ و هاتنوچوون هێدی دبیت. لەینا ڕاستێ تژییە، banchina ڤالایە: تو نەشێی وێ بکارئینی، چونکی banchina لەینا چوونێ نینە.",
     },
-    signIds: ["it-autostrada"],
+    signIds: ["it-autostrada", "it-senso-unico"],
     checks: [
       { id: "it-l1-c1", answer: false,
         statement: { it: "La banchina è una normale corsia di marcia e può essere usata quando il traffico è intenso.",
@@ -89,7 +89,7 @@ export const IT_LESSONS_1_4: ItLesson[] = [
       ckb: "لەسەر ڕێگایەکی دەرەوەی شار سێگۆشەی دوو سووڕان دەبینی. یەکەم سووڕان لەبەردەمت نییە: نزیکەی ١٥٠ مەتر دواتر دێت. دەستبەجێ خێرایی کەم بکە، نەک لەسەر سووڕانەکە.",
       kmrArab: "ل سەر ڕێکەکا دەرڤەیا باژێری تو سێگۆشا دو زڤڕانان دبینی. زڤڕانا ئێکێ ل بەرامبەرێ تە نینە: نێزیکی ١٥٠ مەتران پاشتر دئێت. ژ بەر خۆ لەزاتیێ کێم بکە، نە ل سەر زڤڕانێ.",
     },
-    signIds: ["it-pericolo"],
+    signIds: ["it-pericolo", "it-curva-pericolosa", "it-attraversamento-pedonale", "it-dosso", "it-strada-sdrucciolevole", "it-passaggio-livello", "it-lavori"],
     checks: [
       { id: "it-l2-c1", answer: true,
         statement: { it: "Fuori dai centri abitati i segnali di pericolo sono normalmente posti 150 metri prima del pericolo.",
@@ -142,7 +142,7 @@ export const IT_LESSONS_1_4: ItLesson[] = [
       ckb: "دەچیتە ناو گوندێک و بازنەی سوور بە «٥٠» دەبینی. لەو دارەوە بەرەوپێش سنوورت ٥٠ کم/کاتژمێرە، تەنانەت ئەگەر ڕێگا فراوان و بەتاڵ دیار بێت.",
       kmrArab: "تو دکەڤی ناڤ گوندەکی و بازنا سۆر یا ب «٥٠» دبینی. ژ وی داری ب پێش سنوورێ تە ٥٠ کم/دەمژمێرە، هەتا هەکە ڕێک فرە و ڤالا ژی خویا بکەت.",
     },
-    signIds: ["it-divieto"],
+    signIds: ["it-divieto", "it-divieto-accesso", "it-divieto-sosta", "it-sorpasso-vietato"],
     checks: [
       { id: "it-l3-c1", answer: true,
         statement: { it: "Il limite di velocità indicato da un segnale vale dal punto in cui il segnale è installato.",
@@ -195,7 +195,7 @@ export const IT_LESSONS_1_4: ItLesson[] = [
       ckb: "لەبەردەمت بازنەیەکی شین بە تیری سەرەوە. ڕێگای ڕاست بەرەو ئەو شوێنە دەچێت کە دەتەوێت، بەڵام قەدەغەیە: دەبێت بەردەوام بی و دواتر بسووڕێی.",
       kmrArab: "ل بەرامبەرێ تە بازنەکا شین یا ب تیرا بەرەڤ ژۆر. ڕێکا ڕاستێ بەرەڤ وی جهی دچیت ئەوێ تو دڤێی، بەلێ قەدەغەیە: تە دڤێت بەردەوام بی و پاشتر بزڤری.",
     },
-    signIds: ["it-obbligo"],
+    signIds: ["it-obbligo", "it-rotatoria"],
     checks: [
       { id: "it-l4-c1", answer: false,
         statement: { it: "Con il segnale di direzione obbligatoria diritto puoi girare a destra se non arriva nessuno.",

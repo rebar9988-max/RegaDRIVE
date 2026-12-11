@@ -277,3 +277,19 @@
 }
 .it-handin-ask:focus { outline: none; }
 .it-handin-ask:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+/* ── Result card (Italy only) ────────────────────────────────────────────── */
+.it-result-card { display: grid; gap: var(--s2); justify-items: stretch; }
+.it-result-face {
+  display: grid; gap: .25rem; justify-items: center; text-align: center;
+  padding: var(--s4) var(--s3); border-radius: var(--radius-card);
+  border: 1px solid var(--border); background: var(--pearl);
+}
+.it-result-face.is-pass { border-color: var(--success); background: var(--success-bg); }
+.it-result-face.is-fail { border-color: var(--danger); background: var(--danger-bg); }
+.it-result-brand { font-size: .8rem; letter-spacing: .04em; color: var(--muted); }
+.it-result-score { font-size: 2rem; font-weight: 800; line-height: 1.1; }
+.it-result-verdict { font-weight: 600; }
+.it-result-meta { font-size: .85rem; color: var(--muted); }
+.it-result-text { width: 100%; font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--s2); }
+@media (max-width: 420px) { .it-result-score { font-size: 1.7rem; } }

@@ -24,6 +24,7 @@ import { ITU } from "../content/italy/ui";
 import { Icon, type IconName } from "../components/Icon";
 import { itLessonFor } from "../content/italy/lessons";
 import { ItLessonCheck } from "../components/ItLessonCheck";
+import { ItResultShare } from "../components/ItResultShare";
 import { itSignById } from "../content/italy/signs";
 import { IT_CONTENT_REGISTRY } from "../content/italy/registry";
 
@@ -499,6 +500,15 @@ export function ItalyExam() {
           <div className="card stat"><span className="num" dir="ltr">{result.errors} / {rules.maxErrors}</span><span className="stat-label"><Bi t={ITU.result.allowed} /></span></div>
           <div className="card stat"><span className="num" dir="ltr">{formatClock(rules.minutes * 60 - left)}</span><span className="stat-label"><Bi t={ITU.result.timeUsed} /></span></div>
         </div>
+        <ItResultShare summary={{
+          correct: paper.length - result.errors,
+          total: paper.length,
+          errors: result.errors,
+          maxErrors: rules.maxErrors,
+          time: formatClock(rules.minutes * 60 - left),
+          passed: result.passed,
+          rulesVersion: rules.version,
+        }} />
         {byChapter.length > 0 && (
           <section className="card it-bychapter" aria-labelledby="it-bychapter-title">
             <h2 id="it-bychapter-title" className="small"><Bi t={ITU.result.byChapter} inline /></h2>

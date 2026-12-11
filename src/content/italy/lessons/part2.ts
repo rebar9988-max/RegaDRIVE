@@ -31,7 +31,7 @@ export const IT_LESSONS_5_8: ItLesson[] = [
       ckb: "دەگەیتە چوارڕێیانێک بە سێگۆشەی سەرەوژێر. ڕێگا لە ڕاست بەتاڵە بەڵام لە چەپ ئۆتۆمبێلێک دێت: دەبێت ڕێگای بدەی، چونکە «ڕێگا بدە» بۆ هەردوو لا کار دەکات.",
       kmrArab: "تو دگەهی چوارڕێیانەکێ یا ب سێگۆشا سەرەژێر. ڕێک ل ڕاستێ ڤالایە بەلێ ل چەپێ ترۆمبێلەک دئێت: تە دڤێت ڕێکێ بدەیێ، چونکی «ڕێکێ بدە» بۆ هەردو لایان کار دکەت.",
     },
-    signIds: ["it-precedenza", "it-stop"],
+    signIds: ["it-precedenza", "it-stop", "it-rotatoria"],
     checks: [
       { id: "it-l5-c1", answer: true,
         statement: { it: "Al segnale STOP devi arrestare completamente il veicolo, anche se non arriva nessuno.",
@@ -79,7 +79,7 @@ export const IT_LESSONS_5_8: ItLesson[] = [
       ckb: "هێڵی ناوەڕاستی ڕێگا پێش سووڕانێک بەردەوام دەبێت: لەو خاڵەوە تێپەڕاندن قەدەغەیە، تەنانەت ئەگەر ڕێگا بەتاڵ ببینی.",
       kmrArab: "خەزا ناڤەڕاستا ڕێکێ بەری زڤڕانەکێ بەردەوام دبیت: ژ وێ خالێ دەربازکرن قەدەغەیە، هەتا هەکە ڕێک ڤالا ببینی.",
     },
-    signIds: ["it-parcheggio"],
+    signIds: ["it-parcheggio", "it-attraversamento-pedonale"],
     checks: [
       { id: "it-l6-c1", answer: false,
         statement: { it: "La linea continua si può superare per sorpassare un veicolo molto lento.",
@@ -175,7 +175,7 @@ export const IT_LESSONS_5_8: ItLesson[] = [
       ckb: "تابلۆیەکی سەوز چوونەناو ئۆتۆسترادا ڕادەگەیەنێت: پێش چوونەژوورەوە ئاوێنە دەپشکنی، سیگناڵ دادەنێی و لەسەر لەینی خێراکردن خێرا دەبی.",
       kmrArab: "تابلۆیەکا سەوز کەفتنا ناڤ ئۆتۆسترادایێ ڕادگەهینیت: بەری کەفتنێ تو ئاڤێنێ دپشکینی، سیگنالێ دانی و ل سەر لەینا لەزکرنێ لەز دبی.",
     },
-    signIds: ["it-autostrada", "it-parcheggio"],
+    signIds: ["it-autostrada", "it-parcheggio", "it-senso-unico"],
     checks: [
       { id: "it-l8-c1", answer: true,
         statement: { it: "Sui segnali di indicazione il fondo verde riguarda l'autostrada.",

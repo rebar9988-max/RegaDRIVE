@@ -36,7 +36,7 @@ export const IT_LESSONS_13_16: ItLesson[] = [
       ckb: "دەبێت پاکەتێک لە بەر دەرگایەک دابنێی، دوو خولەک. لەبەردەم پەڕینگەی پیادە هەیە: لەوێ تەنانەت ناتوانی بوەستی. دە مەتر دواتر دەگەڕێی.",
       kmrArab: "تە دڤێت پاکێتەک ل بەر دەرگەهەکی دانی، دو خولەک. ل بەرامبەر دەربازگەها پێیادان هەیە: ل وێرێ تو هەتا نەشێی ڕاوەستی. دە مەتران پاشتر دگەری.",
     },
-    signIds: ["it-parcheggio"],
+    signIds: ["it-parcheggio", "it-divieto-sosta"],
     checks: [
       { id: "it-l13-c1", answer: true,
         statement: { it: "Nella fermata il conducente deve restare in grado di spostare subito il veicolo.",
@@ -89,7 +89,7 @@ export const IT_LESSONS_13_16: ItLesson[] = [
       ckb: "بە شەو لە تونێلێک دەردەچی و بەرەوڕووی ئۆتۆمبێلێک دەبی: پێش بەرەوڕووبوون لە گڵۆپی بەرز بۆ نزم دەگۆڕی، نەک کاتێک سیگناڵی لێ دەدات.",
       kmrArab: "ب شەڤێ ژ تونێلەکێ دەردکەڤی و بەرەڤ ترۆمبێلەکێ دچی: بەری بەرەڤهەڤچوونێ ژ گلۆپێن بلند بۆ نزم دگوهۆڕی، نە دەمێ سیگنال ل تە دکەت.",
     },
-    signIds: ["it-semaforo"],
+    signIds: ["it-semaforo", "it-passaggio-livello"],
     checks: [
       { id: "it-l14-c1", answer: true,
         statement: { it: "In autostrada gli anabbaglianti devono essere accesi anche di giorno.",
@@ -195,7 +195,7 @@ export const IT_LESSONS_13_16: ItLesson[] = [
       ckb: "لێدانێکی سووک لە دەرەوەی شار: چوار سیگناڵ داگیرسێنە، یەلەک لەبەر بکە، سێگۆشە لە ٥٠ مەتری دابنێ و تەنها دواتر زانیاری لەگەڵ شۆفێری تر ئاڵوگۆڕ بکە.",
       kmrArab: "لێدانا سڤک ل دەرڤەیا باژێری: چار سیگنالان ڤەکە، یەلەک ل خۆ بکە، سێگۆش ل ٥٠ مەتری دانە و تنێ پاشتر پێزانین د گەل شۆفێرێ دی ئالوگۆڕ بکە.",
     },
-    signIds: ["it-pericolo"],
+    signIds: ["it-pericolo", "it-lavori"],
     checks: [
       { id: "it-l16-c1", answer: true,
         statement: { it: "Fuori dai centri abitati, prima di scendere per mettere il triangolo, devi indossare il giubbotto retroriflettente.",

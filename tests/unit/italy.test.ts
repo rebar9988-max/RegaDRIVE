@@ -1,8 +1,9 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { IT_CHAPTERS, IT_PLANNED_TOTAL, itChapterById } from "../../src/content/italy/chapters";
 import { IT_QUESTIONS, itQuestionsByChapter } from "../../src/content/italy/questions";
 import { IT_SIGNS, itSignById, itSignSrc } from "../../src/content/italy/signs";
+import { IT_LESSONS } from "../../src/content/italy/lessons";
 import type { ItText } from "../../src/content/italy/types";
 
 const texts = (): ItText[] => IT_QUESTIONS.flatMap((q) => [q.prompt, q.explanation]);
@@ -75,5 +76,28 @@ describe("Italian sign illustrations", () => {
   it("uses unique ids and files", () => {
     expect(new Set(IT_SIGNS.map((s) => s.id)).size).toBe(IT_SIGNS.length);
     expect(new Set(IT_SIGNS.map((s) => s.file)).size).toBe(IT_SIGNS.length);
+  });
+  it("covers the five sign families of the Italian syllabus with 19 illustrations", () => {
+    expect(IT_SIGNS.length).toBe(19);
+    expect(new Set(IT_SIGNS.map((s) => s.group))).toEqual(
+      new Set(["danger", "priority", "prohibition", "mandatory", "information"]),
+    );
+    // Every family carries more than a single example, so a chapter has something to compare.
+    for (const group of ["danger", "prohibition", "information"] as const) {
+      expect(IT_SIGNS.filter((s) => s.group === group).length, group).toBeGreaterThan(1);
+    }
+  });
+  it("draws every illustration as plain SVG, never a copy of official artwork", () => {
+    for (const s of IT_SIGNS) {
+      const svg = readFileSync(new URL(`../../public/signs/it/${s.file}`, import.meta.url), "utf8");
+      expect(svg.startsWith("<svg"), s.file).toBe(true);
+      expect(svg.includes("<image"), s.file).toBe(false);
+      expect(svg.includes("xlink:href"), s.file).toBe(false);
+    }
+  });
+  it("shows every sign in at least one lesson", () => {
+    const used = new Set(IT_LESSONS.flatMap((l) => l.signIds ?? []));
+    for (const s of IT_SIGNS) expect(used.has(s.id), s.id).toBe(true);
+    for (const id of used) expect(itSignById(id), id).toBeDefined();
   });
 });

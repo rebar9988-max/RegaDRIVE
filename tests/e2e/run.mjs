@@ -1497,6 +1497,12 @@ try {
       assert.equal(await lesson.locator("[data-testid=italy-lesson-example]").count(), 1, "the lesson has a practical example");
       assert.ok(await lesson.locator("[data-testid=italy-lesson-sources] li").count(), "the lesson shows its legal basis");
       assert.ok(await lesson.locator("[data-testid=italy-lesson-signs] img").count(), "the lesson shows its signs");
+      // Every illustration a lesson shows is really served: a missing SVG would leave a 0-wide image.
+      for (const img of await lesson.locator("[data-testid=italy-lesson-signs] img").all()) {
+        const src = await img.getAttribute("src");
+        assert.ok(src?.startsWith("/signs/it/"), `sign image comes from Italy's own folder (${src})`);
+        assert.ok(await img.evaluate((el) => el.complete && el.naturalWidth > 0), `sign image loads (${src})`);
+      }
       const body = (await lesson.textContent()) ?? "";
       assert.ok(body.length > 900, `the lesson page carries real text, not whitespace (${body.length} chars)`);
       // A heading that does not dwarf the text it introduces.
@@ -1507,6 +1513,15 @@ try {
       await lesson.locator("[data-testid=it-lesson-check]").first().locator("[data-testid=it-check-vero]").click();
       await lesson.locator("[data-testid=it-check-why]").first().waitFor();
       await axe(page, `italy lesson ${viewport.width}`);
+      // The sign chapter carries the whole danger family, not one token illustration.
+      await page.goto(`${BASE}/learn?chapter=2`);
+      await page.locator("[data-testid=italy-lesson]").waitFor();
+      assert.ok(
+        await page.locator("[data-testid=italy-lesson-signs] img").count() >= 4,
+        "the danger-signs lesson shows several illustrations",
+      );
+      await page.goto(`${BASE}/learn?chapter=1`);
+      await lesson.waitFor();
       // Mark as completed, walk to the next lesson and back, and find it still completed.
       await lesson.locator("[data-testid=italy-lesson-done]").click();
       await lesson.locator("[data-testid=italy-lesson-done-badge]").waitFor();

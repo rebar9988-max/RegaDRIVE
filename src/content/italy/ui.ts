@@ -156,6 +156,13 @@ export const ITU = {
       ckb: "بە زیاتر لە ٣ هەڵە تاقیکردنەوە سەرکەوتوو نییە. پێداچوونەوە بە هەڵەکان بکە و دووبارە هەوڵ بدە.",
       kmrArab: "ب پتر ژ ٣ چەوتیان ئەزموون سەرکەفتی نینە. چەوتیان دوبارە بکە و ژ نوی هەول بدە.",
     },
+    cardTitle: { it: "La tua scheda del risultato", ckb: "کارتی ئەنجامی تۆ", kmrArab: "کارتا ئەنجامێ تە" },
+    share: { it: "Condividi il risultato", ckb: "ئەنجام هاوبەش بکە", kmrArab: "ئەنجام هەڤپشک بکە" },
+    copied: { it: "Risultato copiato.", ckb: "ئەنجام کۆپی کرا.", kmrArab: "ئەنجام هاتە کۆپیکرن." },
+    copyFailed: { it: "Copia non riuscita. Il testo è qui sotto.", ckb: "کۆپیکردن سەرکەوتوو نەبوو. دەقەکە لە خوارەوەیە.", kmrArab: "کۆپیکرن سەرنەکەفت. نڤیسار ل خارێ یە." },
+    passed: { it: "Prova superata", ckb: "سەرکەوتوو", kmrArab: "سەرکەفتی" },
+    notPassed: { it: "Prova non superata", ckb: "سەرکەوتوو نەبوو", kmrArab: "سەرنەکەفتی" },
+    simulation: { it: "Simulazione di esercitazione, non una prova ufficiale.", ckb: "سیمولەیشنی ڕاهێنانە، تاقیکردنەوەی فەرمی نییە.", kmrArab: "سیمولاسیۆنا ڕاهێنانێ یە، نە ئەزموونەکا فەرمی." },
   },
 
   // ── Finishing a practice run ──────────────────────────────────────────

@@ -248,7 +248,7 @@ console.log(`migrations OK: ${tables.length} tables, constraints verified; stude
 
 // Italian inventory is complete for the material actually supplied, isolated and repeatable.
 assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content WHERE kind='question'").get().n, 12);
-assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content WHERE kind='sign'").get().n, 8);
+assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content WHERE kind='sign'").get().n, 19);
 assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content WHERE kind='chapter'").get().n, 16);
 for (const row of cdb.prepare("SELECT payload FROM italy_content WHERE kind='question'").all()) {
   const q = JSON.parse(row.payload);

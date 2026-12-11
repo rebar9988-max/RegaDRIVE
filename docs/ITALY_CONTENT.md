@@ -86,7 +86,13 @@ Rules the server enforces, so none of this can be shortcut:
 
 ### The items awaiting review
 
-Signs (8): `it-autostrada`, `it-pericolo`, `it-divieto`, `it-obbligo`, `it-precedenza`, `it-stop`, `it-semaforo`, `it-parcheggio`
+Signs (19): `it-autostrada`, `it-pericolo`, `it-divieto`, `it-obbligo`, `it-precedenza`, `it-stop`, `it-semaforo`, `it-parcheggio`, `it-divieto-sosta`, `it-divieto-accesso`, `it-sorpasso-vietato`, `it-senso-unico`, `it-rotatoria`, `it-attraversamento-pedonale`, `it-curva-pericolosa`, `it-strada-sdrucciolevole`, `it-dosso`, `it-passaggio-livello`, `it-lavori`
+
+All 19 are RegaDRIVE's own simplified drawings (`public/signs/it/*.svg`, plain SVG, no embedded or linked
+bitmaps), covering the five families the syllabus teaches — danger, priority, prohibition, mandatory and
+information. They illustrate the lessons immediately; like every other Italian item they reach the learner
+sign gallery only through the human review gate. Content migration `0007_italy_signs_full_set.sql` stores the
+eleven added drawings in `italy_content` (additive, idempotent).
 
 Questions (12):
 
@@ -186,7 +192,7 @@ approval was bound to the fingerprint of the wording that was reviewed. The pane
 
 ## Database inventory (2026-11-23)
 
-The owner requested a visible home in the database for Italy. Content migration `0004_italy_inventory.sql` stores the existing 12 questions, 8 signs and 16 chapters in `regadrive-content.italy_content`, with `country=IT`, complete multilingual JSON and source references. It is an inventory of the imported original material, not a new approval or a replacement for the learner publication gate. The owner workbench reads counts and question rows from D1 through the authenticated `/api/dr/content/status` endpoint. Re-running the seed preserves existing rows. Later editorial changes must be imported explicitly; these stored snapshots do not silently follow source-file edits.
+The owner requested a visible home in the database for Italy. Content migration `0004_italy_inventory.sql` stores the existing 12 questions, 8 signs (11 more in `0007_italy_signs_full_set.sql`, 19 in total) and 16 chapters in `regadrive-content.italy_content`, with `country=IT`, complete multilingual JSON and source references. It is an inventory of the imported original material, not a new approval or a replacement for the learner publication gate. The owner workbench reads counts and question rows from D1 through the authenticated `/api/dr/content/status` endpoint. Re-running the seed preserves existing rows. Later editorial changes must be imported explicitly; these stored snapshots do not silently follow source-file edits.
 
 ## Staged catalogue: automatic checks and publication blockers (2026-11-28)
 
