@@ -34,8 +34,10 @@ describe("Italian result card", () => {
     });
 
     it(`gives the honest verdict in ${lang}`, () => {
-      expect(itResultText(summary({ passed: true }), label)).toContain(label(ITU.result.passed));
-      const failed = itResultText(summary({ passed: false, errors: 5, correct: 25 }), label);
+      const lines = (s: ItResultSummary) => itResultText(s, label).split("\n");
+      expect(lines(summary({ passed: true }))).toContain(label(ITU.result.passed));
+      // Compared line by line: in Sorani "not passed" contains the word for "passed".
+      const failed = lines(summary({ passed: false, errors: 5, correct: 25 }));
       expect(failed).toContain(label(ITU.result.notPassed));
       expect(failed).not.toContain(label(ITU.result.passed));
     });

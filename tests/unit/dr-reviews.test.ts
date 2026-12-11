@@ -8,6 +8,7 @@ import reviewsMigration from "../../migrations/0006_dr_content_reviews.sql?raw";
 import itReviewsMigration from "../../migrations/0007_dr_content_reviews_italy.sql?raw";
 import { approvedContent, REVIEW_ITEMS, recordReviewBatch, parseSubmission } from "../../worker/dr/reviews";
 import { SIGNS } from "../../src/content/signs";
+import { IT_SIGNS } from "../../src/content/italy/signs";
 import { IT_QUESTIONS } from "../../src/content/italy/questions";
 import { SIGN_QUIZ } from "../../src/content/signQuiz";
 
@@ -99,8 +100,8 @@ describe("/dr Content Review & Approval", () => {
     const r = await t.call("/api/dr/reviews");
     expect(r.status).toBe(200);
     const items = r.body.items as Item[];
-    // 40 German signs + 89 German sign-quiz questions + 8 Italian signs + 12 Italian questions.
-    expect(items.length).toBe(149);
+    // 40 German signs + 89 German sign-quiz questions + 19 Italian signs + 12 Italian questions.
+    expect(items.length).toBe(160);
     expect(items.every((i) => !i.publishable && i.status === "AWAITING_REVIEW")).toBe(true);
     expect((r.body.counts as { published: number }).published).toBe(0);
   });
@@ -233,13 +234,13 @@ describe("/dr Content Review & Approval", () => {
     expect(history.body.decisions).toHaveLength(4);
   });
 
-  it("counts Germany and Italy apart, and the two add up to the total (149 = 129 + 20)", async () => {
+  it("counts Germany and Italy apart, and the two add up to the total (160 = 129 + 31)", async () => {
     const t = setup();
     await t.login();
     const r = await t.call("/api/dr/reviews");
     const counts = r.body.counts as { total: number; byCountry: Record<"de" | "it", { total: number; published: number; awaiting: number; inReview: number; rejected: number }> };
     expect(counts.byCountry.de.total).toBe(40 + 89);
-    expect(counts.byCountry.it.total).toBe(8 + IT_QUESTIONS.length);
+    expect(counts.byCountry.it.total).toBe(IT_SIGNS.length + IT_QUESTIONS.length);
     expect(counts.byCountry.de.total + counts.byCountry.it.total).toBe(counts.total);
     expect(counts.total).toBe((r.body.items as unknown[]).length);
     for (const c of Object.values(counts.byCountry)) expect(c.published + c.awaiting + c.inReview + c.rejected).toBe(c.total);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ITU } from "../content/italy/ui";
+import type { ItText } from "../content/italy/types";
 import { Bi, useBiText } from "./Bi";
 
 export interface ItResultSummary {
@@ -20,7 +21,7 @@ export interface ItResultSummary {
  * line says in the learner's own language that this is practice, never an official result — nothing
  * here may read as a ministerial certificate.
  */
-export function itResultText(s: ItResultSummary, label: (t: typeof ITU.result.share) => string): string {
+export function itResultText(s: ItResultSummary, label: (t: ItText) => string): string {
   return [
     "RegaDRIVE · Patente B",
     `${label(ITU.result.score)}: ${s.correct}/${s.total}`,
