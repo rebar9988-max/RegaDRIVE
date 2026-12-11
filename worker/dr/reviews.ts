@@ -165,6 +165,8 @@ export interface ApprovedContent {
   itQuestions: Record<string, string>;
   /** Per bank: whether its review table could be read at all. A bank that is not ready publishes nothing. */
   ready: Record<ReviewSource, boolean>;
+  /** How many items each bank holds, so a reader can tell "0 of 19" from "0 of none". */
+  inventory: { signs: number; signQuiz: number; itSigns: number; itQuestions: number };
 }
 
 /**
@@ -174,7 +176,8 @@ export interface ApprovedContent {
  */
 export async function approvedContent(db: D1Like | undefined, contentDb?: D1Like): Promise<ApprovedContent> {
   const empty = () => ({ signs: {} as Record<string, string>, signQuiz: {} as Record<string, string>, itSigns: {} as Record<string, string>, itQuestions: {} as Record<string, string> });
-  const out: ApprovedContent = { ok: false, ...empty(), ready: { de: false, it: false } };
+  const zero = { signs: 0, signQuiz: 0, itSigns: 0, itQuestions: 0 };
+  const out: ApprovedContent = { ok: false, ...empty(), ready: { de: false, it: false }, inventory: { ...zero } };
   if (!db) return out;
   try {
     const { rows, ready } = await loadRowsWithState(db);
@@ -182,12 +185,18 @@ export async function approvedContent(db: D1Like | undefined, contentDb?: D1Like
     const catalogue = await loadItalyCatalogue(contentDb);
     const italyItems = itReviewItemsFor(catalogue.questions, catalogue.signs);
     // A bank whose table could not be read publishes nothing, whatever the other bank does.
-    for (const st of evaluateAll(rows, italyItems)) {
+    const states = evaluateAll(rows, italyItems);
+    const inventory = { ...zero };
+    for (const st of states) {
+      inventory[st.kind === "sign" ? "signs" : st.kind === "signQuiz" ? "signQuiz" : st.kind === "itSign" ? "itSigns" : "itQuestions"] += 1;
+    }
+    out.inventory = inventory;
+    for (const st of states) {
       if (!st.publishable || !ready[sourceFor(st.kind)]) continue;
       out[st.kind === "sign" ? "signs" : st.kind === "signQuiz" ? "signQuiz" : st.kind === "itSign" ? "itSigns" : "itQuestions"][st.id] = st.hash;
     }
     out.ok = ready.de || ready.it;
-  } catch { Object.assign(out, empty()); out.ready = { de: false, it: false }; out.ok = false; }
+  } catch { Object.assign(out, empty()); out.ready = { de: false, it: false }; out.inventory = { ...zero }; out.ok = false; }
   return out;
 }
 

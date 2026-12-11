@@ -95,7 +95,8 @@ describe("/dr Content Review & Approval", () => {
     expect(REVIEW_ITEMS.every((i) => i.valid)).toBe(true);
     const t = setup();
     const out = await approvedContent(t.env.DB);
-    expect(out).toEqual({ ok: true, signs: {}, signQuiz: {}, itSigns: {}, itQuestions: {}, ready: { de: true, it: true } });
+    expect(out).toEqual({ ok: true, signs: {}, signQuiz: {}, itSigns: {}, itQuestions: {}, ready: { de: true, it: true },
+      inventory: { signs: 40, signQuiz: 89, itSigns: IT_SIGNS.length, itQuestions: IT_QUESTIONS.length } });
     await t.login();
     const r = await t.call("/api/dr/reviews");
     expect(r.status).toBe(200);
@@ -149,6 +150,9 @@ describe("/dr Content Review & Approval", () => {
     const sign = SIGNS[0]!.id, quiz = SIGN_QUIZ[0]!.id, other = SIGN_QUIZ[1]!.id;
     expect((await t.call("/api/dr/reviews", { body: TR([sign, quiz, other]) })).status).toBe(200);
     expect((await approvedContent(t.env.DB)).signs).toEqual({});
+    // The payload says how large each bank is, so "0 published" can be read against a real total.
+    const inv = (await approvedContent(t.env.DB)).inventory;
+    expect(inv).toEqual({ signs: 40, signQuiz: 89, itSigns: IT_SIGNS.length, itQuestions: IT_QUESTIONS.length });
     expect((await t.call("/api/dr/reviews", { body: ED([sign, quiz]) })).status).toBe(200);
     expect(Object.keys((await approvedContent(t.env.DB)).signs)).toEqual([]);
     expect((await t.call("/api/dr/reviews", { body: AP([sign, quiz]) })).status).toBe(200);
@@ -311,9 +315,16 @@ describe("/dr Content Review & Approval", () => {
   });
 
   it("fails closed: no database or an unmigrated database publishes nothing", async () => {
-    expect(await approvedContent(undefined)).toEqual({ ok: false, signs: {}, signQuiz: {}, itSigns: {}, itQuestions: {}, ready: { de: false, it: false } });
+    const closed = { ok: false, signs: {}, signQuiz: {}, itSigns: {}, itQuestions: {}, ready: { de: false, it: false },
+      inventory: { signs: 0, signQuiz: 0, itSigns: 0, itQuestions: 0 } };
+    expect(await approvedContent(undefined)).toEqual(closed);
     const bare = new DatabaseSync(":memory:");
     const stmt = (sql: string, params: unknown[]): D1Stmt => ({ bind: (...v: unknown[]) => stmt(sql, v), first: async <T,>() => (bare.prepare(sql).get(...params) as T | undefined) ?? null, all: async <T,>() => ({ results: bare.prepare(sql).all(...params) as T[] }), run: async () => bare.prepare(sql).run(...params) });
-    expect(await approvedContent({ prepare: (s: string) => stmt(s, []) })).toEqual({ ok: false, signs: {}, signQuiz: {}, itSigns: {}, itQuestions: {}, ready: { de: false, it: false } });
+    // A readable but unmigrated database publishes nothing either; it can still say how large the
+    // banks are, which is what tells an operator "0 of 19" rather than "0 of nothing".
+    expect(await approvedContent({ prepare: (s: string) => stmt(s, []) })).toEqual({
+      ...closed,
+      inventory: { signs: 40, signQuiz: 89, itSigns: IT_SIGNS.length, itQuestions: IT_QUESTIONS.length },
+    });
   });
 });
