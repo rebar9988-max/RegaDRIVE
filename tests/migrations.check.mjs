@@ -258,4 +258,4 @@ for (const row of cdb.prepare("SELECT payload FROM italy_content WHERE kind='que
 }
 assert.throws(() => cdb.exec("UPDATE italy_content SET country='DE'"));
 cdb.exec(readFileSync("migrations-content/0004_italy_inventory.sql", "utf8"));
-assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content").get().n, 36);
+assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content").get().n, 47);
