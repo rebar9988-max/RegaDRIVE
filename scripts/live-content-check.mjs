@@ -97,7 +97,12 @@ await check("/api/content/approved", async () => {
   const ready = approved.ready ?? {};
   if (ready.de === false) assert.equal(s + q, 0, "German bank not ready: publishes nothing");
   if (ready.it === false) assert.equal(its + itq, 0, "Italian bank not ready: publishes nothing");
-  return `ok=${approved.ok} · DE signs ${s}/40 · quiz ${q}/89 · IT signs ${its}/8 · questions ${itq}/12 · tables de=${ready.de} it=${ready.it}`;
+  // The denominators come from the bank's own inventory, never a number written here: a hardcoded
+  // total silently lies the moment the content set grows.
+  const inv = approved.inventory ?? {};
+  return `ok=${approved.ok} · DE signs ${s}/${inv.signs ?? "?"} · quiz ${q}/${inv.signQuiz ?? "?"}`
+    + ` · IT signs ${its}/${inv.itSigns ?? "?"} · questions ${itq}/${inv.itQuestions ?? "?"}`
+    + ` · tables de=${ready.de} it=${ready.it}`;
 });
 await check("unauthenticated /dr review API refused", async () => {
   const r = await get("/api/dr/reviews"); assert.equal(r.status, 401);

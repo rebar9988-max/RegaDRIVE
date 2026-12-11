@@ -149,6 +149,9 @@ describe("/dr Content Review & Approval", () => {
     const sign = SIGNS[0]!.id, quiz = SIGN_QUIZ[0]!.id, other = SIGN_QUIZ[1]!.id;
     expect((await t.call("/api/dr/reviews", { body: TR([sign, quiz, other]) })).status).toBe(200);
     expect((await approvedContent(t.env.DB)).signs).toEqual({});
+    // The payload says how large each bank is, so "0 published" can be read against a real total.
+    const inv = (await approvedContent(t.env.DB)).inventory;
+    expect(inv).toEqual({ signs: 40, signQuiz: 89, itSigns: IT_SIGNS.length, itQuestions: IT_QUESTIONS.length });
     expect((await t.call("/api/dr/reviews", { body: ED([sign, quiz]) })).status).toBe(200);
     expect(Object.keys((await approvedContent(t.env.DB)).signs)).toEqual([]);
     expect((await t.call("/api/dr/reviews", { body: AP([sign, quiz]) })).status).toBe(200);
