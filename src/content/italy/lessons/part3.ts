@@ -36,7 +36,7 @@ export const IT_LESSONS_9_12: ItLesson[] = [
       ckb: "تەم لە ئۆتۆسترادا: سنوور ١٣٠ دەڵێت، بەڵام ٥٠ مەتر دەبینی. خێراییِ دروست ئەوەیە کە ڕێگەت بدات لەناو ئەو ٥٠ مەترەدا بوەستی.",
       kmrArab: "مژ ل ئۆتۆسترادایێ: سنوور ١٣٠ دبێژیت، بەلێ تو ٥٠ مەتران دبینی. لەزاتیا دروست ئەوە یە ئەوا ڕێکێ ددەتە تە د ناڤ وان ٥٠ مەتران ڕاوەستی.",
     },
-    signIds: ["it-divieto", "it-autostrada"],
+    signIds: ["it-divieto", "it-autostrada", "it-dosso"],
     checks: [
       { id: "it-l9-c1", answer: true,
         statement: { it: "In autostrada con la pioggia il limite massimo scende da 130 a 110 km/h.",
@@ -84,7 +84,7 @@ export const IT_LESSONS_9_12: ItLesson[] = [
       ckb: "لە ڕیز لە ئۆتۆسترادا دوو چرکە لە ئۆتۆمبێلی پێشەوە بگرە: چرکەکان لەسەر خاڵێکی جێگیر بژمێرە، نەک مەتر بە چاو.",
       kmrArab: "د ریزێ دا ل ئۆتۆسترادایێ دو چرکە ژ ترۆمبێلا بەری خۆ بگرە: چرکان ل سەر خالەکا جهگیر بژمێرە، نە مەتران ب چاڤی.",
     },
-    signIds: ["it-autostrada"],
+    signIds: ["it-autostrada", "it-strada-sdrucciolevole"],
     checks: [
       { id: "it-l10-c1", answer: true,
         statement: { it: "La distanza di sicurezza deve crescere quando aumenti la velocità.",
@@ -132,7 +132,7 @@ export const IT_LESSONS_9_12: ItLesson[] = [
       ckb: "چوارڕێیانی بەبێ هێما: تۆ بەرەوپێش دەچی، ئۆتۆمبێلێک لە ڕاست دێت. ئەو یەکەم تێپەڕ دەبێت، تەنانەت ئەگەر تۆ نزیکەی لە ناوەڕاستی چوارڕێیان بی.",
       kmrArab: "چوارڕێیانا بێی نیشان: تو ب پێش دچی، ترۆمبێلەک ژ ڕاستێ دئێت. ئەو بەری تە دەرباز دبیت، هەتا هەکە تو نێزیکی ناڤەڕاستا چوارڕێیانێ بی.",
     },
-    signIds: ["it-stop", "it-precedenza"],
+    signIds: ["it-stop", "it-precedenza", "it-rotatoria"],
     checks: [
       { id: "it-l11-c1", answer: true,
         statement: { it: "In una rotatoria la precedenza spetta di regola a chi circola già nell'anello.",
@@ -180,7 +180,7 @@ export const IT_LESSONS_9_12: ItLesson[] = [
       ckb: "لە دوای بارهەڵگرێک بە ٧٠ کم/کاتژمێر لەسەر ڕێگایەکی دووڕەوە: تەنها پشتی تریلەر دەبینی. تا بینینت لەسەر لەینەکەی تر نەبێت، تێپەڕاندن دەست پێ ناکرێت.",
       kmrArab: "ل پەی بارهەلگرەکی ب ٧٠ کم/دەمژمێر ل سەر ڕێکەکا دو ئاراستەیی: تو تنێ پشتا تریلەرێ دبینی. هەتا دیتنا تە ل سەر لەینا دی نەبیت، دەربازکرن دەست پێ ناکەت.",
     },
-    signIds: ["it-divieto"],
+    signIds: ["it-divieto", "it-sorpasso-vietato", "it-senso-unico"],
     checks: [
       { id: "it-l12-c1", answer: false,
         statement: { it: "Puoi iniziare un sorpasso in curva se la linea è discontinua.",
