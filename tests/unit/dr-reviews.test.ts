@@ -320,6 +320,11 @@ describe("/dr Content Review & Approval", () => {
     expect(await approvedContent(undefined)).toEqual(closed);
     const bare = new DatabaseSync(":memory:");
     const stmt = (sql: string, params: unknown[]): D1Stmt => ({ bind: (...v: unknown[]) => stmt(sql, v), first: async <T,>() => (bare.prepare(sql).get(...params) as T | undefined) ?? null, all: async <T,>() => ({ results: bare.prepare(sql).all(...params) as T[] }), run: async () => bare.prepare(sql).run(...params) });
-    expect(await approvedContent({ prepare: (s: string) => stmt(s, []) })).toEqual(closed);
+    // A readable but unmigrated database publishes nothing either; it can still say how large the
+    // banks are, which is what tells an operator "0 of 19" rather than "0 of nothing".
+    expect(await approvedContent({ prepare: (s: string) => stmt(s, []) })).toEqual({
+      ...closed,
+      inventory: { signs: 40, signQuiz: 89, itSigns: IT_SIGNS.length, itQuestions: IT_QUESTIONS.length },
+    });
   });
 });
