@@ -1399,7 +1399,7 @@ try {
       assert.equal(await page.locator("[data-testid=italy-chapters] > li").count(), 0);
       await search.fill("");
       assert.equal(await page.locator("[data-testid=italy-chapters] > li").count(), 16);
-      assert.equal(await page.locator("[data-testid=italy-tiles] a").count(), 8, "every area of the Italian course is on the start screen");
+      assert.equal(await page.locator("[data-testid=italy-tiles] a").count(), 9, "every area of the Italian course is on the start screen");
       assert.equal(await page.locator("[data-testid=italy-guide]").count(), 1, "the study guide offers one next step");
       assert.equal(await page.locator("[data-testid=italy-next-step]").count(), 1);
 

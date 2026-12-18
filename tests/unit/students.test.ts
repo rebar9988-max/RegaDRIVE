@@ -5,6 +5,7 @@ import type { D1Like, D1Stmt } from "../../worker/dr/db";
 import { invalidateOverrides } from "../../worker/dr/db";
 import { handleApi, type Env } from "../../worker/index";
 import studentMigration from "../../migrations-students/0001_student_auth.sql?raw";
+import studentExamMigration from "../../migrations-students/0002_student_exam_results.sql?raw";
 import drMigration from "../../migrations/0003_dr_admin.sql?raw";
 
 interface SqliteStatement { get(...p: unknown[]): unknown; all(...p: unknown[]): unknown[]; run(...p: unknown[]): unknown }
@@ -30,7 +31,7 @@ const EMAIL = "Student.One@Example.de";
 const PW = "sicheres-Passwort-123";
 
 function setup(opts: { enabled?: boolean; mailOk?: boolean } = {}) {
-  const { d1: db, raw } = d1(studentMigration);
+  const { d1: db, raw } = d1(studentMigration + studentExamMigration);
   const mails: MailMessage[] = [];
   const env: StudentEnv = { STUDENT_DB: db, REGADRIVE_RESEND_API_KEY: "re_test" };
   let cookie = "";
@@ -427,5 +428,21 @@ describe("worker integration", () => {
     const drTables = dr.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[];
     expect(drTables.some((x) => /student|email_challenges/.test(x.name))).toBe(false);
     expect(students.raw.prepare("SELECT COUNT(*) AS n FROM students").get()).toEqual({ n: 1 });
+  });
+});
+
+describe("student exam results", () => {
+  it("stores an Italian result once, per student, and rejects invalid payloads", async () => {
+    const t = setup();
+    expect((await t.call("/api/me/exam-results", { body: {} })).status).toBe(401);
+    await t.registerAndVerify();
+    const body = { country: "IT", attemptId: "it-123", at: T0, passed: true, errors: 2, total: 30, rulesVersion: "patente-b-it-2026-11" };
+    expect((await t.call("/api/me/exam-results", { body })).status).toBe(200);
+    expect((await t.call("/api/me/exam-results", { body })).status).toBe(200);
+    const got = await t.call("/api/me/exam-results");
+    expect(got.status).toBe(200);
+    expect((got.body.results as unknown[]).length).toBe(1);
+    expect((await t.call("/api/me/exam-results", { body: { ...body, attemptId: "it-124", errors: 31 } })).status).toBe(400);
+    expect((await t.call("/api/me/exam-results", { body: { ...body, attemptId: "it-125", country: "FR" } })).status).toBe(400);
   });
 });
