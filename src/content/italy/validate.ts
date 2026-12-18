@@ -25,7 +25,7 @@ function checkText(id: string, where: string, t: ItText, issues: ItValidationIss
   if (t.it && ARABIC.test(t.it)) issues.push({ id, code: `${where}:it-not-latin` });
   for (const lang of ["ckb", "kmrArab", "ar"] as const) {
     const v = t[lang];
-    if (v && LATIN.test(v.replace(/RegaDRIVE|STOP|Patente B/g, ""))) issues.push({ id, code: `${where}:${lang}-has-latin` });
+    if (v && LATIN.test(v.replace(/RegaDRIVE|STOP|Patente B|\bB\b|km\/h/g, ""))) issues.push({ id, code: `${where}:${lang}-has-latin` });
   }
   if (t.kmrArab && /ڵ/.test(t.kmrArab)) issues.push({ id, code: `${where}:kmrArab-sorani-letter` });
 }
