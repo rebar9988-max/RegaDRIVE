@@ -86,4 +86,11 @@ const summary = Object.entries(report.steps).map(([id, s]) => `${s.status.padEnd
 report.passed = Object.values(report.steps).every((s) => s.status === "PASS");
 save();
 console.log(`\n═══ PIPELINE ${report.passed ? "PASSED" : "NOT PASSED"} ═══\n${summary.join("\n")}\nreport: ${REPORT}`);
+if (!report.passed && process.env.GITHUB_ACTIONS) {
+  for (const [id, step] of Object.entries(report.steps)) {
+    if (step.status !== "FAIL") continue;
+    const tail = (step.tail ?? "").slice(-1500).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+    console.log(`::error::pipeline step ${id} failed: ${tail}`);
+  }
+}
 process.exit(report.passed ? 0 : 1);
