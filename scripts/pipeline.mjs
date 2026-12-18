@@ -42,7 +42,6 @@ function run(cmd) {
   });
 }
 
-const outputs = {};
 const resume = process.argv.includes("--resume");
 const fp = fingerprint();
 const prev = resume && existsSync(REPORT) ? JSON.parse(readFileSync(REPORT, "utf8")) : null;
@@ -72,7 +71,6 @@ for (const step of STEPS) {
     const recoverable = RECOVERABLE.test(r.out);
     rec.diagnosis = recoverable ? "recoverable (network/registry)" : "non-recoverable: code or test failure — needs a fix, not a re-run";
     rec.tail = r.out.split("\n").slice(-80).join("\n");
-    outputs[step.id] = r.out;
     if (!recoverable || attempt === MAX_ATTEMPTS) break;
     const wait = 2000 * 2 ** (attempt - 1);
     rec.retries.push({ attempt, waitMs: wait });
