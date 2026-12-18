@@ -7,7 +7,7 @@
 // - Progress is checkpointed to test-results/pipeline-report.json; `--resume` skips steps already PASSED for
 //   the same source fingerprint. Nothing here deploys, migrates or bypasses a gate.
 import { spawn, execSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 const REPORT = "test-results/pipeline-report.json";
@@ -70,7 +70,7 @@ for (const step of STEPS) {
     if (r.code === 0) { rec.status = "PASS"; break; }
     const recoverable = RECOVERABLE.test(r.out);
     rec.diagnosis = recoverable ? "recoverable (network/registry)" : "non-recoverable: code or test failure — needs a fix, not a re-run";
-    rec.tail = r.out.split("\n").slice(-15).join("\n");
+    rec.tail = r.out.split("\n").slice(-80).join("\n");
     if (!recoverable || attempt === MAX_ATTEMPTS) break;
     const wait = 2000 * 2 ** (attempt - 1);
     rec.retries.push({ attempt, waitMs: wait });
@@ -86,11 +86,17 @@ const summary = Object.entries(report.steps).map(([id, s]) => `${s.status.padEnd
 report.passed = Object.values(report.steps).every((s) => s.status === "PASS");
 save();
 console.log(`\n═══ PIPELINE ${report.passed ? "PASSED" : "NOT PASSED"} ═══\n${summary.join("\n")}\nreport: ${REPORT}`);
-if (!report.passed && process.env.GITHUB_ACTIONS) {
-  for (const [id, step] of Object.entries(report.steps)) {
-    if (step.status !== "FAIL") continue;
-    const tail = (step.tail ?? "").slice(-1500).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
-    console.log(`::error::pipeline step ${id} failed: ${tail}`);
+if (!report.passed) {
+  // Surface the failure where it can actually be read: a markdown file the CI workflow posts to the
+  // PR, the run's step summary, and a short one-line annotation (long annotations were not shown).
+  const failed = Object.entries(report.steps).filter(([, s]) => s.status === "FAIL");
+  const md = ["## Pipeline failure", "", ...failed.flatMap(([id, s]) => [`### step: ${id}`, "```", (s.tail ?? "").slice(-6000), "```", ""])].join("\n");
+  try { writeFileSync("test-results/ci-failure.md", md); } catch { /* report file already saved */ }
+  if (process.env.GITHUB_STEP_SUMMARY) { try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, md); } catch { /* summary is best effort */ } }
+  if (process.env.GITHUB_ACTIONS) for (const [id, s] of failed) {
+    const line = ((s.tail ?? "").split("\n").find((l) => /FAIL|AssertionError|PREFLIGHT FAILED|axe violations/i.test(l)) ?? `pipeline step ${id} failed`)
+      .slice(0, 400).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+    console.log(`::error title=pipeline ${id}::${line}`);
   }
 }
 process.exit(report.passed ? 0 : 1);
