@@ -42,6 +42,7 @@ function run(cmd) {
   });
 }
 
+const outputs = {};
 const resume = process.argv.includes("--resume");
 const fp = fingerprint();
 const prev = resume && existsSync(REPORT) ? JSON.parse(readFileSync(REPORT, "utf8")) : null;
@@ -71,6 +72,7 @@ for (const step of STEPS) {
     const recoverable = RECOVERABLE.test(r.out);
     rec.diagnosis = recoverable ? "recoverable (network/registry)" : "non-recoverable: code or test failure — needs a fix, not a re-run";
     rec.tail = r.out.split("\n").slice(-80).join("\n");
+    outputs[step.id] = r.out;
     if (!recoverable || attempt === MAX_ATTEMPTS) break;
     const wait = 2000 * 2 ** (attempt - 1);
     rec.retries.push({ attempt, waitMs: wait });
@@ -100,6 +102,26 @@ if (!report.passed) {
     const line = [`pipeline ${id} failed`, summary.join(" / "), ...key].join(" | ")
       .slice(0, 1200).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
     console.log(`::error file=scripts/pipeline.mjs,line=1,title=pipeline ${id}::${line}`);
+    // Diagnostic encoding (temporary): annotation *text* is not readable through the GitHub
+    // connector, but annotation *counts* are. Emit warnings = step index (1-9, STEPS order),
+    // extra errors = tens digit and notices = ones digit of a sub-index: for unit, the first
+    // failing test file's index in tests/unit (sorted, 1-based); for e2e, the failing test's
+    // position among executed tests; 99 = could not parse, 0 = other step. Remove once CI is green.
+    const out = outputs[id] ?? "";
+    let sub = 0;
+    if (id === "unit") {
+      const m = /tests\/unit\/([\w.-]+\.test\.ts)/.exec(out);
+      const files = existsSync("tests/unit") ? execSync("ls tests/unit").toString().trim().split("\n").sort() : [];
+      sub = m && files.includes(m[1]) ? files.indexOf(m[1]) + 1 : 99;
+    } else if (id === "e2e") {
+      const lines = out.split("\n");
+      const failAt = lines.findIndex((l) => l.startsWith("FAIL "));
+      sub = failAt < 0 ? 99 : lines.slice(0, failAt).filter((l) => l.startsWith("PASS ")).length + 1;
+    }
+    const stepIndex = STEPS.findIndex((x) => x.id === id) + 1;
+    for (let i = 0; i < stepIndex; i++) console.log(`::warning title=diag-step::step ${stepIndex} (${id})`);
+    for (let i = 0; i < Math.floor(sub / 10); i++) console.log(`::error title=diag-sub-tens::sub ${sub}`);
+    for (let i = 0; i < sub % 10; i++) console.log(`::notice title=diag-sub-ones::sub ${sub}`);
   }
 }
 process.exit(report.passed ? 0 : 1);
