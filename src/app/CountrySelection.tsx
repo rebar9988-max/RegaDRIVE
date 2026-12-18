@@ -8,6 +8,19 @@ import type { Bilingual } from "../content/types";
  * choosing a country never changes that language. Kept free of the app shell, icons and content so that the
  * first paint needs as little code as possible.
  */
+/** Flag as inline SVG (never emoji): Italy and Germany, drawn as plain stripes. */
+export function FlagIcon({ country }: { country: "IT" | "DE" }) {
+  const stripes = country === "IT" ? ["#009246", "#ffffff", "#ce2b37"] : ["#000000", "#dd0000", "#ffcc00"];
+  return (
+    <svg className="country-flag-svg" viewBox="0 0 60 40" aria-hidden="true" focusable="false">
+      {stripes.map((fill, i) => country === "IT"
+        ? <rect key={fill} x={i * 20} y="0" width="20" height="40" fill={fill} />
+        : <rect key={fill} x="0" y={i * 13.34} width="60" height="13.34" fill={fill} />)}
+      <rect x="0.5" y="0.5" width="59" height="39" fill="none" stroke="rgba(0,0,0,.18)" />
+    </svg>
+  );
+}
+
 function useText() {
   const { settings } = useApp();
   return (t: Bilingual) => { const p = pick(t, settings.lang); return <span lang={p.lang} dir={langDir(p.lang)}>{p.text}</span>; };
@@ -22,10 +35,10 @@ export function CountrySelection() {
       <h1 id="country-title">{tx(T.chooseCountry)}</h1>
       <div className="country-options">
         <button type="button" className="country-card" onClick={() => setSettings({ country: "IT" })} data-testid="country-it">
-          <span className="country-flag" aria-hidden="true">🇮🇹</span><strong>{tx(T.italy)}</strong><span lang="it">Italia</span><span className="country-cta">{tx(T.choose)}</span>
+          <span className="country-flag" aria-hidden="true"><FlagIcon country="IT" /></span><strong>{tx(T.italy)}</strong><span lang="it">Italia</span><span className="country-cta">{tx(T.choose)}</span>
         </button>
         <button type="button" className="country-card" onClick={() => setSettings({ country: "DE" })} data-testid="country-de">
-          <span className="country-flag" aria-hidden="true">🇩🇪</span><strong>{tx(T.germany)}</strong><span lang="de">Deutschland</span><span className="country-cta">{tx(T.choose)}</span>
+          <span className="country-flag" aria-hidden="true"><FlagIcon country="DE" /></span><strong>{tx(T.germany)}</strong><span lang="de">Deutschland</span><span className="country-cta">{tx(T.choose)}</span>
         </button>
       </div>
       <p>{tx(T.countryLater)}</p>
@@ -37,7 +50,7 @@ export function CountrySelection() {
 export function ItalyPending() {
   const tx = useText();
   return <section className="card stack" data-testid="italy-pending">
-    <span className="country-flag" aria-hidden="true">🇮🇹</span>
+    <span className="country-flag" aria-hidden="true"><FlagIcon country="IT" /></span>
     <h1>{tx(T.italy)} — <span lang="it">Patente B</span></h1>
     <p>{tx(T.italyPending)}</p>
   </section>;

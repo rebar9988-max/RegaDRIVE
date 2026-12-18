@@ -20,6 +20,7 @@ export interface ItText {
   kmr?: string;
   de?: string;
   ar?: string;
+  en?: string;
 }
 
 /** The 16 chapters of the Italian theory syllabus. */

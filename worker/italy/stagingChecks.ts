@@ -159,6 +159,8 @@ export interface CatalogueSummary {
   catalogueBlockers: readonly CatalogueBlocker[];
   /** Rows a reviewer can approve without first fixing anything the machine found. */
   readyForHumanReview: number;
+  /** Rows whose Italian text duplicates an earlier row (normalised), for the batch report. */
+  duplicateRows: number;
   /** The final-approval queue (isReadyForApproval), in total and per draft chapter ("0" = no chapter). */
   readyForFinalApproval: { total: number; withWarnings: number; byChapter: Record<string, number> };
   publishable: 0;
@@ -170,7 +172,10 @@ export function summarise(rows: BlockerInput[]): CatalogueSummary {
   const blockerCounts = Object.fromEntries(ROW_BLOCKERS.map((b) => [b, 0])) as Record<RowBlocker, number>;
   let rowsWithErrors = 0, rowsWithWarnings = 0, rowsClean = 0, ready = 0;
   const queue = { total: 0, withWarnings: 0, byChapter: {} as Record<string, number> };
+  const seenText = new Set<string>(); let duplicateRows = 0;
   for (const row of rows) {
+    const key = row.question_it.trim().toLocaleLowerCase().replace(/\s+/g, " ");
+    if (seenText.has(key)) duplicateRows++; else seenText.add(key);
     const checks = checkRow(row);
     for (const i of checks.ckb) byCode[i.code]!.ckb++;
     for (const i of checks.kmrArab) byCode[i.code]!.kmrArab++;
@@ -192,6 +197,7 @@ export function summarise(rows: BlockerInput[]): CatalogueSummary {
     rowBlockers: blockerCounts,
     catalogueBlockers: CATALOGUE_BLOCKERS,
     readyForHumanReview: ready,
+    duplicateRows,
     readyForFinalApproval: queue,
     publishable: 0,
   };

@@ -43,6 +43,8 @@ export const ITU = {
     signsSub: { it: "Riconoscili a colpo d'occhio", ckb: "بە یەک سەیرکردن بیانناسە", kmrArab: "ب یەک تەماشەکرنێ وان ناسبکە" },
     guide: { it: "Guida allo studio", ckb: "یاریدەدەری فێرکاری", kmrArab: "هاریکارێ فێرکرنێ" },
     guideSub: { it: "Il passo giusto adesso", ckb: "هەنگاوی گونجاو بۆ ئێستا", kmrArab: "گاڤا گونجای بۆ نوکە" },
+    vocab: { it: "Vocabolario", ckb: "وشەکان", kmrArab: "پەیڤ" },
+    vocabSub: { it: "Le parole della strada", ckb: "وشەکانی ڕێگا", kmrArab: "پەیڤێن ڕێکێ" },
   },
 
   // ── The study guide: one honest next step, chosen from real progress ──
@@ -208,6 +210,15 @@ export const ITU = {
     },
   },
 
+  vocab: {
+    title: { it: "Vocabolario italiano", ckb: "وشەکانی ئیتاڵی", kmrArab: "پەیڤێن ئیتالی" },
+    search: { it: "Cerca una parola", ckb: "گەڕان بەدوای وشەیەکدا", kmrArab: "ل پەیڤەکێ بگەڕە" },
+    none: { it: "Nessuna parola con questo nome.", ckb: "هیچ وشەیەک بەم ناوە نییە.", kmrArab: "چ پەیڤەک ب ڤی ناڤی نینە." },
+    note: { it: "Materiale didattico originale RegaDRIVE, non domande ufficiali.", ckb: "کەرەستەی فێرکاریی ڕەسەنی RegaDRIVE، پرسیاری فەرمی نین.", kmrArab: "کەرەستێ فێرکرنێ یێ ڕەسەن یێ RegaDRIVE، پرسێن فەرمی نینن." },
+  },
+  signsNote: {
+    gallery: { it: "Illustrazioni didattiche originali RegaDRIVE, non figure ufficiali d'esame.", ckb: "وێنەی فێرکاریی ڕەسەنی RegaDRIVE، وێنەی فەرمیی تاقیکردنەوە نین.", kmrArab: "وێنەیێن فێرکرنێ یێن ڕەسەن یێن RegaDRIVE، وێنەیێن فەرمی یێن ئەزموونێ نینن." },
+  },
   // ── Directions, used as the accessible name of a vehicle ──────────────
   dir: {
     north: { it: "da nord", ckb: "لە باکوورەوە", kmrArab: "ژ باکووری ڤە" },

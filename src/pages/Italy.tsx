@@ -10,7 +10,7 @@ import { ItQuestionNav, type ItNavCell } from "../components/ItQuestionNav";
 import { ItSignImage } from "../components/ItSignImage";
 import { ProgressRing } from "../components/ProgressRing";
 import { useItApproved } from "../app/approved";
-import { IT_CHAPTERS, IT_PLANNED_TOTAL } from "../content/italy/chapters";
+import { IT_CHAPTERS } from "../content/italy/chapters";
 import type { ItQuestion, ItText } from "../content/italy/types";
 import { PATENTE_B_RULES_IT, scoreItExam } from "../lib/shared/examIt";
 import { IT_EXAM_SESSION_KEY, formatClock, itClockState, itExamCells, itExamNextOpen, itExamReview, itExamErrorsByChapter, itExamUnanswered, itTimeLeft, pickItExam, restoreItExamSession, type ItExamSession } from "../lib/itExam";
@@ -25,7 +25,8 @@ import { Icon, type IconName } from "../components/Icon";
 import { itLessonFor } from "../content/italy/lessons";
 import { ItLessonCheck } from "../components/ItLessonCheck";
 import { ItResultShare } from "../components/ItResultShare";
-import { itSignById } from "../content/italy/signs";
+import { IT_SIGNS, itSignById } from "../content/italy/signs";
+import { IT_VOCABULARY } from "../content/italy/vocabulary";
 import { IT_CONTENT_REGISTRY } from "../content/italy/registry";
 
 const inChapter = (questions: readonly ItQuestion[], chapter: number) => questions.filter((q) => q.chapter === chapter);
@@ -49,6 +50,7 @@ const IT_TILES: ItTile[] = [
   { href: "/incroci", icon: "car", title: ITU.tiles.incroci, sub: ITU.tiles.incrociSub, tone: "indigo" },
   { href: "/exam", icon: "trophy", title: ITU.tiles.exam, sub: ITU.tiles.examSub, tone: "amber" },
   { href: "/signs", icon: "sign", title: ITU.tiles.signs, sub: ITU.tiles.signsSub, tone: "teal" },
+  { href: "/vocabulary", icon: "book", title: ITU.tiles.vocab, sub: ITU.tiles.vocabSub, tone: "sky" },
   // The study guide has no screen of its own: it opens whatever the next step actually is.
   { href: "", icon: "sparkle", title: ITU.tiles.guide, sub: ITU.tiles.guideSub, tone: "slate" },
 ];
@@ -104,7 +106,8 @@ export function ItalyHome() {
     "/practice?mode=wrong": errors,
     "/learn": lessonsDone,
     "/incroci": solvedScenes,
-    "/signs": approved.signs.length,
+    "/signs": IT_SIGNS.length,
+    "/vocabulary": IT_VOCABULARY.length,
     "/progress": null, "/exam": null, "": null,
   };
 
@@ -139,7 +142,7 @@ export function ItalyHome() {
           const n = counts[t.href];
           const href = t.href === "" ? IT_STEP_LINK[step] : t.href;
           return (
-            <Link key={t.icon} href={href} className={`card card-link it-tile it-tile-${t.tone}`} data-testid={`italy-tile-${t.icon}`}>
+            <Link key={t.href || t.icon} href={href} className={`card card-link it-tile it-tile-${t.tone}`} data-testid={`italy-tile-${t.icon}`}>
               <span className="it-tile-icon" aria-hidden="true"><Icon name={t.icon} /></span>
               <strong><Bi t={t.title} /></strong>
               <span className="it-tile-sub"><Bi t={t.sub} /></span>
@@ -187,7 +190,11 @@ export function ItalyHome() {
 
       <aside className="card it-notice">
         <p className="muted small"><Bi t={T.it.reviewNotice} /></p>
-        <p className="muted small"><Bi t={T.it.plannedTotal} inline /> <bdi>{IT_PLANNED_TOTAL}</bdi></p>
+        <p className="muted small" data-testid="italy-available-counts">
+          <Bi t={T.it.questionsHere} inline /> <bdi dir="ltr">{approved.questions.length}</bdi>
+          {" · "}<Bi t={ITU.tiles.signs} inline /> <bdi dir="ltr">{IT_SIGNS.length}</bdi>
+          {" · "}<Bi t={ITU.tiles.vocab} inline /> <bdi dir="ltr">{IT_VOCABULARY.length}</bdi>
+        </p>
       </aside>
     </section>
   );
@@ -294,6 +301,7 @@ export function ItalyPractice() {
   return (
     <section className="stack" data-testid="italy-practice" aria-label={label(T.it.title)}>
       {title && <h1><Bi t={title.title} /></h1>}
+      <p className="muted small" data-testid="italy-disclaimer-once"><Bi t={T.it.reviewNotice} /></p>
       <ItQuestionCard
         key={q.id}
         question={q}
@@ -316,15 +324,18 @@ export function ItalyPractice() {
   );
 }
 
-/** Italy's sign gallery: the illustrations that are approved for the Italian section. */
+/**
+ * Italy's sign gallery: original RegaDRIVE teaching illustrations (the same drawings the lessons
+ * already show), with the not-official notice once. The examination bank stays separately gated:
+ * showing a teaching drawing never publishes a question.
+ */
 export function ItalySigns() {
-  const approved = useItApproved();
   return (
     <section className="stack" data-testid="italy-signs">
       <h1><Bi t={T.nav.signs} /></h1>
-      {approved.signs.length === 0 && <Gate loading={approved.loading} failed={approved.failed} />}
+      <p className="muted small" data-testid="italy-signs-note"><Bi t={ITU.signsNote.gallery} /></p>
       <ul className="grid grid-tiles">
-        {approved.signs.map((s) => (
+        {IT_SIGNS.map((s) => (
           <li key={s.id}>
             <div className="card tile">
               <ItSignImage sign={s} labelled={false} />
@@ -333,6 +344,37 @@ export function ItalySigns() {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** Italy's vocabulary: Italian driving words with Sorani/Badini meanings, searchable. */
+export function ItalyVocabulary() {
+  const label = useBiText();
+  const [search, setSearch] = useState("");
+  const needle = search.trim().toLocaleLowerCase();
+  const rows = IT_VOCABULARY.filter((v) => needle === ""
+    || v.term.it.toLocaleLowerCase().includes(needle)
+    || label(v.term).toLocaleLowerCase().includes(needle)
+    || (v.term.en ?? "").toLocaleLowerCase().includes(needle));
+  return (
+    <section className="stack" data-testid="italy-vocabulary">
+      <h1><Bi t={ITU.vocab.title} /></h1>
+      <p className="muted small"><Bi t={ITU.vocab.note} /></p>
+      <input type="search" aria-label={label(ITU.vocab.search)} placeholder={label(ITU.vocab.search)}
+        value={search} onChange={(e) => setSearch(e.target.value)} data-testid="italy-vocab-search" />
+      <ul className="grid grid-tiles">
+        {rows.map((v) => (
+          <li key={v.id}>
+            <div className="card tile" data-testid={`italy-vocab-${v.id}`}>
+              <strong className="it-vocab-term" lang="it" dir="ltr">{v.term.it}</strong>
+              <span className="it-vocab-meaning"><Bi t={v.term} /></span>
+              <span className="badge badge-outline"><Bi t={T.it.chapter} inline /> <span dir="ltr">{v.chapter}</span></span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {rows.length === 0 && <p className="card" role="status"><Bi t={ITU.vocab.none} /></p>}
     </section>
   );
 }
@@ -430,6 +472,14 @@ export function ItalyExam() {
       return { ...next, examHistory: [...next.examHistory, attempt].slice(-50) };
     });
     kv.del(sessionKey).catch(() => undefined);
+    // Server copy for a signed-in student (additive; 401/503 when signed out or not migrated yet
+    // is ignored and the on-device history above stays the primary copy).
+    void fetch("/api/me/exam-results", {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json", "x-rd-request": "1" },
+      body: JSON.stringify({ country: "IT", attemptId: `it-${startedAt}`, at, passed: result.passed,
+        errors: result.errors, total: paper.length, rulesVersion: result.rulesVersion }),
+    }).catch(() => undefined);
   }, [handedIn, paper, result, startedAt, answers, update, sessionKey]);
 
   if (paper === null) {
@@ -439,6 +489,7 @@ export function ItalyExam() {
       <section className="stack" data-testid="italy-exam">
         <h1><Bi t={T.it.exam} /></h1>
         <p className="card"><Bi t={T.it.examRules} /></p>
+        <p className="muted small" data-testid="italy-exam-disclaimer"><Bi t={T.it.reviewNotice} /></p>
         <div className="grid grid-2 compact-stats">
           <div className="card stat"><span className="num" dir="ltr">{approved.questions.length}</span><span className="stat-label"><Bi t={T.it.examApproved} /></span></div>
           <div className="card stat"><span className="num" dir="ltr">{rules.questionCount}</span><span className="stat-label"><Bi t={T.it.examNeeded} /></span></div>
