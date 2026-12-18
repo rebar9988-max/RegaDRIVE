@@ -20,7 +20,11 @@ exist.
 | `src/content/italy/types.ts` | `ItText`, `ItChapter`, `ItSign`, `ItQuestion` |
 | `src/content/italy/chapters.ts` | the 16 syllabus chapters, five languages each |
 | `src/content/italy/questions.ts` | the 12 true/false questions |
-| `src/content/italy/signs.ts` | the 8 sign illustrations and their public URLs |
+| `src/content/italy/signs.ts` | the 31 sign illustrations and their public URLs |
+| `src/content/italy/vocabulary.ts` | 36 Italian driving words, seven languages each |
+| `src/content/italy/validate.ts` | machine validation of the bundled bank (CI, never a review) |
+| `src/content/italy/lessons/` | 16 lessons, one per chapter |
+| `src/content/italy/incroci.ts` | right-of-way scenes (incroci) |
 | `public/signs/it/*.svg` | the illustrations themselves (original artwork) |
 | `tests/unit/italy.test.ts` | data consistency, review status, files on disk |
 
@@ -171,7 +175,9 @@ approval was bound to the fingerprint of the wording that was reviewed. The pane
 | --- | --- |
 | 16 chapters | in the app, five languages each |
 | 12 true/false questions | in the app, **pending review** — not visible to learners in production |
-| 8 sign illustrations | in the app, **pending review** — not visible to learners in production |
+| 31 sign illustrations | original teaching drawings, shown in lessons and the sign gallery with a not-official notice; examination use stays gated |
+| 16 lessons + incroci | in the app, original teaching material |
+| 36 vocabulary entries | in the app (`/vocabulary` under Italy), seven languages each |
 | Practice per chapter | works; shows the answer key, the explanation and the sign; records progress under Italy's own key |
 | Mock exam | real rules wired in (30 statements, 20 minutes, max 3 errors; `src/lib/shared/examIt.ts`). It refuses to start until 30 **approved** questions exist, because a shorter paper would not be this exam |
 | Languages | Sorani and Badini right to left, Italian source line left to right, Kurmanji/German/Arabic drafts |
@@ -183,12 +189,13 @@ approval was bound to the fingerprint of the wording that was reviewed. The pane
 1. **The two human reviews** (above). Until they are recorded, production shows 0 Italian questions and
    0 Italian signs — by design, not by fault.
 2. **More questions.** 12 exist. The mock exam needs 30 approved ones; the syllabus plans 7,020.
-3. **Italian lessons and vocabulary.** The Italian section has none; those screens are not linked under
-   Italy rather than showing German ones.
+3. ~~Italian lessons and vocabulary~~ — done: 16 lessons, incroci and 36 vocabulary entries are linked
+   under Italy. Their wording is part of the same pending human review.
 4. **Latin-script Kurmanji, German and Arabic** wording for the Italian items is drafted, not reviewed;
    it is part of the same `TRANSLATION_REVIEW`.
-5. **Exam results are not stored.** An Italian mock exam is scored in the browser; nothing is written to
-   `mock_exam_results`, which is the German schema.
+5. **Exam results.** Scored in the browser and kept on the device; a signed-in student's result is also
+   posted to `POST /api/me/exam-results` (`student_exam_results`, student migration `0002`). Until the
+   owner applies that migration to the student D1 the endpoint answers 503 and the local copy stands.
 
 ## Database inventory (2026-11-23)
 
@@ -242,3 +249,24 @@ are ready for a human decision — no automatic-check error, no revision request
 pending — with one button per draft chapter (`GET /api/dr/italy/catalogue?queue=ready&chapter=N`, ordered by
 chapter, up to 100 per page). On the delivered catalogue that is all 7,020 questions (18 of them carry a
 warning to look at). Being in the queue is not an approval; every decision still needs a named reviewer.
+
+
+## Batch validation report (2026-12-18)
+
+Machine validation only — none of this is a human review or an approval, and nothing below publishes
+anything. Bundled bank (`src/content/italy/validate.ts`, run in CI): 12 questions, 31 signs,
+36 vocabulary entries; schema, duplicate ids/prompts, VERO/FALSO key against the explanation, chapter
+range, sign references and translation completeness (ckb/it/kmrArab/kmr/de/ar, en on signs/vocabulary)
+all pass. Staged catalogue (`worker/italy/stagingChecks.ts`, summary now also counts duplicate Italian
+rows): 7,020 rows, 1,082 `needs_review` chapters, 0 approved, 0 published — unchanged, because the
+remaining gate is human: `TRANSLATION_REVIEW` (native Sorani/Badini) then `EDUCATIONAL_REVIEW`
+(qualified Italian instructor, a different person) then owner `APPROVED`, with named reviewers and
+evidence, plus rights/explanation/legal-reference for staged rows. The mock exam therefore still
+refuses to start until 30 approved questions exist; the learner screens show the honest available
+count (approved questions) instead of the 7,020 planned syllabus size.
+
+Content migration `0008_italy_signs_extended.sql` stores the 12 added sign illustrations and student
+migration `0002_student_exam_results.sql` adds the results table; both are additive files in the repo
+and still need the owner to apply them to their production D1 databases (separate approval,
+`CLAUDE.md`). The sign gallery and vocabulary are teaching material like the lessons/incroci and do
+not wait for those migrations.

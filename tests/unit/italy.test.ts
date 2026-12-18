@@ -77,8 +77,8 @@ describe("Italian sign illustrations", () => {
     expect(new Set(IT_SIGNS.map((s) => s.id)).size).toBe(IT_SIGNS.length);
     expect(new Set(IT_SIGNS.map((s) => s.file)).size).toBe(IT_SIGNS.length);
   });
-  it("covers the five sign families of the Italian syllabus with 19 illustrations", () => {
-    expect(IT_SIGNS.length).toBe(19);
+  it("covers the five sign families of the Italian syllabus with 31 illustrations", () => {
+    expect(IT_SIGNS.length).toBe(31);
     expect(new Set(IT_SIGNS.map((s) => s.group))).toEqual(
       new Set(["danger", "priority", "prohibition", "mandatory", "information"]),
     );

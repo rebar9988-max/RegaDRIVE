@@ -39,3 +39,16 @@ describe("page routing (real 404s instead of soft 404s)", () => {
     expect(await (await get("/nope", "HEAD")).text()).toBe("");
   });
 });
+
+describe("Italy landing page (SEO)", () => {
+  it("serves static, honest Italy content without JavaScript", async () => {
+    const r = await get("/italy");
+    expect(r.status).toBe(200);
+    const html = await r.text();
+    expect(html).toContain("Patente B");
+    expect(html).toContain('rel="canonical" href="https://www.regaplatform.com/italy"');
+    expect(html).toContain("31");
+    expect(html).not.toContain("7020");
+    expect(isAppRoute("/italy")).toBe(true);
+  });
+});

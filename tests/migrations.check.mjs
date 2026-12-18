@@ -173,7 +173,7 @@ for (const f of studentFiles) {
 }
 sdb.exec("PRAGMA foreign_keys = ON");
 const stables = sdb.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map((r) => r.name);
-for (const t of ["students", "email_challenges", "student_sessions", "student_progress", "student_auth_events", "student_rate_events"]) assert.ok(stables.includes(t), `missing student table ${t}`);
+for (const t of ["students", "email_challenges", "student_sessions", "student_progress", "student_auth_events", "student_rate_events", "student_exam_results"]) assert.ok(stables.includes(t), `missing student table ${t}`);
 for (const t of stables) assert.ok(!t.startsWith("dr_"), "no /dr table in the student database");
 const sthrows = (sql, msg) => assert.throws(() => sdb.exec(sql), undefined, msg);
 const H = "pbkdf2-sha256$100000$s$h";
@@ -194,7 +194,7 @@ sthrows(`INSERT INTO student_progress VALUES ('s1','not json',1,${now})`, "progr
 sdb.exec(`INSERT INTO student_progress VALUES ('s1','{"version":1}',1,${now})`);
 sdb.exec(`INSERT INTO student_auth_events (student_id,event_type,created_at) VALUES ('s1','login',${now})`);
 sdb.exec(`DELETE FROM students WHERE id='s1'`);
-for (const t of ["email_challenges", "student_sessions", "student_progress"]) assert.equal(sdb.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, `${t} cascades on account deletion`);
+for (const t of ["email_challenges", "student_sessions", "student_progress", "student_exam_results"]) assert.equal(sdb.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, `${t} cascades on account deletion`);
 assert.equal(sdb.prepare("SELECT student_id FROM student_auth_events").get().student_id, null, "events keep no reference after deletion");
 assert.equal(Object.values(sdb.prepare("PRAGMA integrity_check").get())[0], "ok");
 
@@ -203,7 +203,7 @@ assert.equal(Object.values(sdb.prepare("PRAGMA integrity_check").get())[0], "ok"
 // Line endings are normalised first: a Windows checkout has CRLF files while git stores LF.
 const stmts = (sql) => sql.replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/\s*--.*$/, "")).join("\n").split(/;\s*(?:\n|$)/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
 const cfiles = readdirSync("migrations-content").filter((f) => f.endsWith(".sql")).sort();
-assert.deepEqual(cfiles, ["0001_content_base.sql", "0002_content_import.sql", "0003_license_rights_media_provenance.sql", "0004_italy_inventory.sql", "0005_italy_catalogue_staging.sql", "0006_italy_catalogue_chapter_draft.sql", "0007_italy_signs_full_set.sql"], "content migrations: fixed, ordered set");
+assert.deepEqual(cfiles, ["0001_content_base.sql", "0002_content_import.sql", "0003_license_rights_media_provenance.sql", "0004_italy_inventory.sql", "0005_italy_catalogue_staging.sql", "0006_italy_catalogue_chapter_draft.sql", "0007_italy_signs_full_set.sql", "0008_italy_signs_extended.sql"], "content migrations: fixed, ordered set");
 const orig = (f) => stmts(readFileSync(`migrations/${f}`, "utf8"));
 const base = new Set(orig("0001_init.sql"));
 for (const st of stmts(readFileSync("migrations-content/0001_content_base.sql", "utf8"))) assert.ok(base.has(st), `content 0001 statement not copied verbatim from migrations/0001_init.sql: ${st.slice(0, 80)}`);
@@ -248,7 +248,7 @@ console.log(`migrations OK: ${tables.length} tables, constraints verified; stude
 
 // Italian inventory is complete for the material actually supplied, isolated and repeatable.
 assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content WHERE kind='question'").get().n, 12);
-assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content WHERE kind='sign'").get().n, 19);
+assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content WHERE kind='sign'").get().n, 31);
 assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content WHERE kind='chapter'").get().n, 16);
 for (const row of cdb.prepare("SELECT payload FROM italy_content WHERE kind='question'").all()) {
   const q = JSON.parse(row.payload);
@@ -258,4 +258,4 @@ for (const row of cdb.prepare("SELECT payload FROM italy_content WHERE kind='que
 }
 assert.throws(() => cdb.exec("UPDATE italy_content SET country='DE'"));
 cdb.exec(readFileSync("migrations-content/0004_italy_inventory.sql", "utf8"));
-assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content").get().n, 47);
+assert.equal(cdb.prepare("SELECT COUNT(*) AS n FROM italy_content").get().n, 59);

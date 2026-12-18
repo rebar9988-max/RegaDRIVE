@@ -495,7 +495,7 @@ textarea.input { min-height: 120px; }
 .country-card{display:flex;flex-direction:column;align-items:center;gap:12px;border:1px solid #cfe1d6;background:#fff;border-radius:24px;padding:24px 14px;cursor:pointer;color:#205541;font:inherit;box-shadow:0 5px 18px #1c69430a}
 .country-card:hover{border-color:#139e54;transform:translateY(-2px)}
 .country-card:focus-visible,.country-switch:focus-visible{outline:3px solid #147d49;outline-offset:4px}
-.country-flag{font-size:clamp(3.5rem,9vw,6rem);line-height:1.4}
+.country-flag{line-height:1.4}.country-flag-svg{width:clamp(4rem,14vw,6rem);height:auto;border-radius:8px;display:block;margin-inline:auto}
 .country-card strong{font-size:1.5rem}
 .country-cta{display:block;background:#069e4b;color:white;border-radius:999px;width:100%;padding:12px}
 .country-switch{border:1px solid #a8d3b8;border-radius:999px;background:#fff;color:#205541;padding:8px 14px;cursor:pointer;font:inherit}

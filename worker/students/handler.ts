@@ -451,6 +451,34 @@ export async function handleStudents(req: Request, env: StudentEnv, deps: Studen
       return reply({ ok: true, version: have + 1, updatedAt: now });
     }
 
+    // Mock-exam results, stored per student (additive table, migration 0002). Until that migration
+    // is applied to the student D1 by the owner this answers 503 and the client keeps its local copy.
+    if (path === "/api/me/exam-results" && req.method === "GET") {
+      try {
+        const { results } = await db.prepare(
+          "SELECT attempt_id, country, at, passed, errors, total, rules_version FROM student_exam_results WHERE student_id = ? ORDER BY at DESC LIMIT 50",
+        ).bind(current.id).all();
+        return reply({ ok: true, results }, 200, renewCookies);
+      } catch { return reply({ error: "EXAM_RESULTS_NOT_READY" }, 503); }
+    }
+    if (path === "/api/me/exam-results" && req.method === "POST") {
+      const attemptId = str("attemptId", 64);
+      const country = body.country === "IT" || body.country === "DE" ? body.country : null;
+      const at = typeof body.at === "number" && Number.isInteger(body.at) && body.at > 0 && body.at <= now + 60_000 ? body.at : null;
+      const total = typeof body.total === "number" && Number.isInteger(body.total) && body.total >= 1 && body.total <= 100 ? body.total : null;
+      const errors = typeof body.errors === "number" && Number.isInteger(body.errors) && total !== null && body.errors >= 0 && body.errors <= total ? body.errors : null;
+      const rulesVersion = str("rulesVersion", 64);
+      if (!attemptId || !/^[a-z0-9-]+$/i.test(attemptId) || !country || at === null || total === null || errors === null || typeof body.passed !== "boolean" || !rulesVersion) {
+        return reply({ error: "BAD_REQUEST" }, 400);
+      }
+      try {
+        await db.prepare(
+          "INSERT OR IGNORE INTO student_exam_results (student_id, attempt_id, country, at, passed, errors, total, rules_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ).bind(current.id, attemptId, country, at, body.passed ? 1 : 0, errors, total, rulesVersion, now).run();
+        return reply({ ok: true }, 200, renewCookies);
+      } catch { return reply({ error: "EXAM_RESULTS_NOT_READY" }, 503); }
+    }
+
     if (path === "/api/me/export" && req.method === "GET") {
       const progress = await db.prepare("SELECT payload_json, version, updated_at FROM student_progress WHERE student_id = ?").bind(current.id).first<{ payload_json: string; version: number; updated_at: number }>();
       const { results: sessions } = await db.prepare("SELECT created_at, last_seen_at, expires_at, revoked_at FROM student_sessions WHERE student_id = ? ORDER BY created_at DESC LIMIT 50").bind(current.id).all();

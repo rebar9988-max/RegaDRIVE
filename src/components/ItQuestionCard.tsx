@@ -138,10 +138,9 @@ export function ItQuestionCard({ question: q, mode = "practice", sessionId, inde
         </button>
       </div>
 
-      <fieldset className="options" aria-describedby={`${legendId}-hint`}>
+      <fieldset className="options">
         <legend id={legendId} className="q-prompt"><Bi t={q.prompt} /></legend>
         {sign && <ItSignImage sign={sign} />}
-        <p id={`${legendId}-hint`} className="muted small q-hint"><Bi t={T.it.reviewNotice} inline /></p>
         {option(true)}
         {option(false)}
       </fieldset>

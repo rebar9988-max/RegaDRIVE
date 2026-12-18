@@ -101,8 +101,8 @@ describe("/dr Content Review & Approval", () => {
     const r = await t.call("/api/dr/reviews");
     expect(r.status).toBe(200);
     const items = r.body.items as Item[];
-    // 40 German signs + 89 German sign-quiz questions + 19 Italian signs + 12 Italian questions.
-    expect(items.length).toBe(160);
+    // 40 German signs + 89 German sign-quiz questions + 31 Italian signs + 12 Italian questions.
+    expect(items.length).toBe(172);
     expect(items.every((i) => !i.publishable && i.status === "AWAITING_REVIEW")).toBe(true);
     expect((r.body.counts as { published: number }).published).toBe(0);
   });

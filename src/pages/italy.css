@@ -20,10 +20,10 @@
 }
 .it-hero-copy { display: grid; gap: 10px; min-width: 0; }
 .it-hero h1 { font-size: clamp(1.25rem, 4.6vw, 1.8rem); line-height: 1.3; }
-.it-country { color: var(--primary-deep); font-size: .8rem; font-weight: 800; letter-spacing: .04em; }
-.it-hero-free { color: #0b6b45; font-size: .85rem; }
+.it-country { color: var(--primary-deep); font-size: .875rem; font-weight: 800; letter-spacing: .04em; }
+.it-hero-free { color: #0b6b45; font-size: .875rem; }
 .it-hero-cta { justify-self: start; }
-.it-hero-ring { display: grid; justify-items: center; gap: 8px; text-align: center; font-size: .78rem; color: var(--muted); }
+.it-hero-ring { display: grid; justify-items: center; gap: 8px; text-align: center; font-size: .875rem; color: var(--muted); }
 .it-ring { width: 118px; height: 118px; border-radius: 50%; padding: 9px; display: grid; place-items: center; box-shadow: 0 10px 22px rgb(6 95 70 / 14%); }
 .it-ring strong { background: var(--white); border-radius: 50%; width: 100px; height: 100px; display: grid; place-items: center; font-size: 1.5rem; color: var(--rd-ink); box-shadow: inset 0 1px 0 #fff; }
 
@@ -42,7 +42,7 @@
   text-decoration: none; color: var(--rd-ink); min-height: 132px;
 }
 .it-tile strong { font-size: .98rem; line-height: 1.3; }
-.it-tile-sub { font-size: .78rem; color: #37544a; line-height: 1.4; }
+.it-tile-sub { font-size: .875rem; color: #37544a; line-height: 1.4; }
 .it-tile-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 13px; color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), 0 3px 8px rgb(18 51 38 / 14%); margin-bottom: 4px; }
 .it-tile-icon svg { width: 21px; height: 21px; }
 .it-tile-count { position: absolute; inset-block-start: 14px; inset-inline-end: 14px; font-size: 1.05rem; font-weight: 800; color: #37544a; font-variant-numeric: tabular-nums; }
@@ -58,7 +58,7 @@
 /* ── Real figures ───────────────────────────────────────────────────── */
 .it-metrics { display: grid; grid-template-columns: repeat(2, 1fr); padding: 18px 12px; background: var(--primary-soft); border-radius: 20px; text-align: center; gap: 14px; }
 .it-metrics strong { display: block; font-size: 1.5rem; color: var(--primary-deep); font-variant-numeric: tabular-nums; }
-.it-metrics .bi { font-size: .78rem; }
+.it-metrics .bi { font-size: .875rem; }
 
 /* ── Chapters ───────────────────────────────────────────────────────── */
 .it-chapter-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -89,7 +89,7 @@
 .it-week > li { display: grid; gap: 6px; justify-items: center; }
 .it-week-bar { width: 100%; max-width: 28px; height: 56px; border-radius: 9px; background: var(--track); display: flex; align-items: flex-end; overflow: hidden; }
 .it-week-bar > span { display: block; width: 100%; min-height: 4px; border-radius: 9px; background: var(--btn-face); }
-.it-week-day { font-size: .72rem; color: var(--muted); }
+.it-week-day { font-size: .875rem; color: var(--muted); }
 .it-two { display: grid; grid-template-columns: 1fr; gap: 12px; }
 .it-chip-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .it-chip-list .chip { text-decoration: none; display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); color: var(--ink); }
@@ -101,7 +101,7 @@
 .it-inc-hero .it-inc-board { max-width: 220px; justify-self: center; }
 .it-inc-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .it-inc-card { display: grid; gap: 8px; padding: 12px; text-decoration: none; color: var(--ink); }
-.it-inc-card strong { font-size: .85rem; line-height: 1.35; }
+.it-inc-card strong { font-size: .875rem; line-height: 1.35; }
 .it-inc-solved { justify-self: start; }
 .it-inc { gap: 14px; }
 .it-inc > h1 { font-size: 1.15rem; line-height: 1.35; }
@@ -156,7 +156,7 @@
    these classes; no German screen and no shared component is affected. */
 .it-lesson { gap: 12px; }
 .it-lesson > h1 { font-size: 1.15rem; line-height: 1.35; margin: 0; }
-.it-lesson .it-lesson-kicker, .it-inc .it-lesson-kicker { display: flex; align-items: center; gap: 8px; font-size: .75rem; color: var(--muted); flex-wrap: wrap; }
+.it-lesson .it-lesson-kicker, .it-inc .it-lesson-kicker { display: flex; align-items: center; gap: 8px; font-size: .875rem; color: var(--muted); flex-wrap: wrap; }
 .it-lesson h2 { font-size: .95rem; margin: 0 0 8px; }
 .it-lesson .card { padding: 12px 14px; }
 .it-lesson p { margin: 0 0 8px; }
@@ -164,10 +164,10 @@
 .it-inc h2 { font-size: .95rem; margin: 0 0 8px; }
 .it-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .it-points > li { display: grid; gap: 2px; }
-.it-point-ref { font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.it-point-ref { font-size: .875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .it-lesson-signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .it-lesson-signs .q-media { margin: 0; }
-.it-lesson-signs figcaption, .it-lesson-signs .it-sign-name { font-size: .7rem; text-align: center; }
+.it-lesson-signs figcaption, .it-lesson-signs .it-sign-name { font-size: .875rem; text-align: center; }
 .it-check-q { font-weight: 600; }
 .it-check-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .it-check-btn { flex: 1 1 120px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
@@ -229,7 +229,7 @@
    keyboard, so a phone screen does not carry a key nobody can press. */
 .it-key { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .it-key { display: inline-grid; place-items: center; min-width: 22px; padding: 1px 5px; margin-inline-start: 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; background: var(--pearl); color: var(--muted); font: inherit; font-size: .72rem; font-weight: 700; }
+  .it-key { display: inline-grid; place-items: center; min-width: 22px; padding: 1px 5px; margin-inline-start: 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; background: var(--pearl); color: var(--muted); font: inherit; font-size: .875rem; font-weight: 700; }
 }
 
 @media (max-width: 420px) {
@@ -287,9 +287,12 @@
 }
 .it-result-face.is-pass { border-color: var(--success); background: var(--success-bg); }
 .it-result-face.is-fail { border-color: var(--danger); background: var(--danger-bg); }
-.it-result-brand { font-size: .8rem; letter-spacing: .04em; color: var(--muted); }
+.it-result-brand { font-size: .875rem; letter-spacing: .04em; color: var(--muted); }
 .it-result-score { font-size: 2rem; font-weight: 800; line-height: 1.1; }
 .it-result-verdict { font-weight: 600; }
-.it-result-meta { font-size: .85rem; color: var(--muted); }
+.it-result-meta { font-size: .875rem; color: var(--muted); }
 .it-result-text { width: 100%; font: inherit; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--s2); }
 @media (max-width: 420px) { .it-result-score { font-size: 1.7rem; } }
+
+.it-vocab-term { font-size: 1rem; }
+.it-vocab-meaning { font-size: .875rem; color: var(--muted); }

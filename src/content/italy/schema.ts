@@ -29,7 +29,7 @@ export function textIssues(field: string, value: unknown): Issue[] {
   else if (!ARABIC.test(ckb)) out.push({ field: `${field}.ckb`, problem: "Sorani text must be Arabic script" });
   if (!badini) out.push({ field: `${field}.kmrArab`, problem: "Badini text missing" });
   else if (!ARABIC.test(badini)) out.push({ field: `${field}.kmrArab`, problem: "Badini text must be Arabic script" });
-  for (const key of ["kmr", "de", "ar"] as const) {
+  for (const key of ["kmr", "de", "ar", "en"] as const) {
     const extra = str(t[key]);
     if (!extra) continue;
     if (key === "kmr" && ARABIC.test(extra)) out.push({ field: `${field}.kmr`, problem: "Latin-script Kurmanji expected" });
@@ -43,7 +43,7 @@ export function textIssues(field: string, value: unknown): Issue[] {
 const text = (value: unknown): ItText => {
   const t = value as Record<string, unknown>;
   const out: ItText = { ckb: str(t.ckb), it: str(t.it) };
-  for (const key of ["kmrArab", "kmr", "de", "ar"] as const) {
+  for (const key of ["kmrArab", "kmr", "de", "ar", "en"] as const) {
     const extra = str(t[key]);
     if (extra) out[key] = extra;
   }
