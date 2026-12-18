@@ -1591,11 +1591,17 @@ try {
 
       // Nothing German is reachable or linked in the Italian section.
       assert.equal(await page.locator(".tabbar a[href='/learn']").count(), 1, "the Italian lessons tab opens the Italian lessons tested above");
-      for (const path of ["/vocabulary", "/sign-quiz", "/lessons"]) {
+      for (const path of ["/sign-quiz", "/lessons"]) {
         await page.goto(`${BASE}${path}`);
         await page.locator("[data-testid=italy-pending]").waitFor();
         assert.equal(await page.locator("[data-testid=question-card], [data-testid=readiness]").count(), 0, `${path} shows no German content under Italy`);
       }
+      await page.goto(`${BASE}/vocabulary`);
+      await page.locator("[data-testid=italy-vocabulary]").waitFor();
+      assert.equal(await page.locator("[data-testid^=italy-vocab-it-v-]").count(), 36, "Italian vocabulary is linked under Italy");
+      await page.goto(`${BASE}/signs`);
+      await page.locator("[data-testid=italy-signs]").waitFor();
+      assert.equal(await page.locator("[data-testid=italy-signs] .tile").count(), 31, "sign gallery shows the teaching illustrations");
       assert.deepEqual(errors, [], "no page errors in the Italian section");
       await ctx.close();
     }
