@@ -94,9 +94,12 @@ if (!report.passed) {
   try { writeFileSync("test-results/ci-failure.md", md); } catch { /* report file already saved */ }
   if (process.env.GITHUB_STEP_SUMMARY) { try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, md); } catch { /* summary is best effort */ } }
   if (process.env.GITHUB_ACTIONS) for (const [id, s] of failed) {
-    const line = ((s.tail ?? "").split("\n").find((l) => /FAIL|AssertionError|PREFLIGHT FAILED|axe violations/i.test(l)) ?? `pipeline step ${id} failed`)
-      .slice(0, 400).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
-    console.log(`::error title=pipeline ${id}::${line}`);
+    // Attach the annotation to this file so it renders in the PR diff/checks view, and carry the
+    // step summary plus the tail's key lines: a bare annotation was not readable through our tooling.
+    const key = (s.tail ?? "").split("\n").filter((l) => /FAIL|AssertionError|PREFLIGHT FAILED|axe violations|Error|expected|assert/i.test(l)).slice(-6);
+    const line = [`pipeline ${id} failed`, summary.join(" / "), ...key].join(" | ")
+      .slice(0, 1200).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+    console.log(`::error file=scripts/pipeline.mjs,line=1,title=pipeline ${id}::${line}`);
   }
 }
 process.exit(report.passed ? 0 : 1);
