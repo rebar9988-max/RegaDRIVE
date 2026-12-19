@@ -1,0 +1,86 @@
+{
+ "label": "نموونە · فەرمی نین",
+ "total": 7020,
+ "chapters": {
+  "1": {
+   "count": 527,
+   "file": "assets/it/chapter-1.json",
+   "title_it": "Definizioni stradali e di traffico"
+  },
+  "2": {
+   "count": 658,
+   "file": "assets/it/chapter-2.json",
+   "title_it": "Segnali di pericolo"
+  },
+  "3": {
+   "count": 509,
+   "file": "assets/it/chapter-3.json",
+   "title_it": "Segnali di divieto"
+  },
+  "4": {
+   "count": 411,
+   "file": "assets/it/chapter-4.json",
+   "title_it": "Segnali di obbligo"
+  },
+  "5": {
+   "count": 242,
+   "file": "assets/it/chapter-5.json",
+   "title_it": "Segnali di precedenza"
+  },
+  "6": {
+   "count": 261,
+   "file": "assets/it/chapter-6.json",
+   "title_it": "Segnaletica orizzontale"
+  },
+  "7": {
+   "count": 243,
+   "file": "assets/it/chapter-7.json",
+   "title_it": "Segnalazioni semaforiche"
+  },
+  "8": {
+   "count": 1036,
+   "file": "assets/it/chapter-8.json",
+   "title_it": "Segnali di indicazione"
+  },
+  "9": {
+   "count": 251,
+   "file": "assets/it/chapter-9.json",
+   "title_it": "Limiti di velocità"
+  },
+  "10": {
+   "count": 508,
+   "file": "assets/it/chapter-10.json",
+   "title_it": "Distanza di sicurezza"
+  },
+  "11": {
+   "count": 414,
+   "file": "assets/it/chapter-11.json",
+   "title_it": "Esempi di precedenza"
+  },
+  "12": {
+   "count": 473,
+   "file": "assets/it/chapter-12.json",
+   "title_it": "Norme sul sorpasso"
+  },
+  "13": {
+   "count": 183,
+   "file": "assets/it/chapter-13.json",
+   "title_it": "Fermata, sosta, arresto e partenza"
+  },
+  "14": {
+   "count": 167,
+   "file": "assets/it/chapter-14.json",
+   "title_it": "Uso delle luci"
+  },
+  "15": {
+   "count": 353,
+   "file": "assets/it/chapter-15.json",
+   "title_it": "Patenti e documenti"
+  },
+  "16": {
+   "count": 784,
+   "file": "assets/it/chapter-16.json",
+   "title_it": "Dispositivi di equipaggiamento"
+  }
+ }
+}
