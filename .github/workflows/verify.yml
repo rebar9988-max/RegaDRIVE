@@ -1,0 +1,25 @@
+name: verify
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Repository state checks (no deploy)
+        run: |
+          set -e
+          test -f CLAUDE.md && test -f README.md
+          test -f docs/brand/regadrive-green-source.webp
+          # The old app must not come back on main.
+          for p in src worker migrations migrations-content migrations-students wrangler.jsonc package.json; do
+            if [ -e "$p" ]; then echo "::error::old app path $p is present"; exit 1; fi
+          done
+          # Any JSON in the repository must parse.
+          find . -name '*.json' -not -path './.git/*' -print0 | xargs -0 -r -n1 python3 -m json.tool > /dev/null
+          echo "ok"
