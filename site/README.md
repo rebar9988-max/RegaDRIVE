@@ -7,5 +7,4 @@ Not included, because it cannot be read from the site: the Cloudflare Worker cod
 `/api/visit`, `/api/session` and `/api/dr/*`, the apex redirect and the security headers. That code must be added from
 Cloudflare before this folder can be deployed; deploying without it would break those features.
 
-Still to do when a new deploy path exists (owner instruction 2026-12-20, Sorani + Italian only): the question files
-still carry a Badini column, and `index.html` still has 3 Badini references.
+Badini was removed from this snapshot on 2026-12-20 (owner instruction: Sorani + Italian only). The live site still carries it until a new deploy path exists.
