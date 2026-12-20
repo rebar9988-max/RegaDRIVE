@@ -1,23 +1,15 @@
 const ADMIN='2233rega@gmail.com';
 const SESSION_TTL=90*86400; /* 3 months, renewed every visit */
-const CSP="default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.zippopotam.us https://cloudflareinsights.com; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests";
+const CSP="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.zippopotam.us; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests";
 function secHeaders(h){h.set('content-security-policy',CSP);h.set('strict-transport-security','max-age=31536000; includeSubDomains');h.set('x-content-type-options','nosniff');h.set('x-frame-options','DENY');h.set('referrer-policy','strict-origin-when-cross-origin');h.set('permissions-policy','camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');h.set('cross-origin-opener-policy','same-origin');h.set('cross-origin-resource-policy','same-origin');h.set('x-permitted-cross-domain-policies','none');return h}
 function wrap(res){const h=secHeaders(new Headers(res.headers));return new Response(res.body,{status:res.status,statusText:res.statusText,headers:h})}
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function randHex(n){const a=new Uint8Array(n);crypto.getRandomValues(a);return [...a].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function timingEq(a,b){if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
-function studentCookie(token){return `student_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL}`}
-/* Clears the cookie that older versions set for every *.regaplatform.com subdomain. */
-const LEGACY_DOMAIN_COOKIE_CLEAR='student_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Domain=.regaplatform.com; Max-Age=0';
+function studentCookie(token){return `student_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Domain=.regaplatform.com; Max-Age=${SESSION_TTL}`}
 function cookieVal(request,name){const m=(request.headers.get('cookie')||'').match(new RegExp('(?:^|; )'+name+'=([A-Za-z0-9._-]+)'));return m?m[1]:null}
 async function studentSessionEmail(env,request){const t=cookieVal(request,'student_session');if(!t||t.length>128)return null;return await env.DR_KV.get('student-session:'+await sha(t))}
-function json(o,st=200,extra={}){
-  const h=new Headers({'cache-control':'no-store'});
-  for(const [k,v] of Object.entries(extra))h.set(k,v);
-  /* A new host-only session cookie also expires the old subdomain-wide one. */
-  if(h.has('set-cookie')&&/^student_session=/.test(h.get('set-cookie')))h.append('set-cookie',LEGACY_DOMAIN_COOKIE_CLEAR);
-  return wrap(Response.json(o,{status:st,headers:h}));
-}
+function json(o,st=200,extra={}){return wrap(Response.json(o,{status:st,headers:{'cache-control':'no-store',...extra}}))}
 function clean(v,n){return String(v??'').replace(/[<>\u0000-\u001f\u007f]/g,'').trim().slice(0,n)}
 async function readJson(request){
   const ct=(request.headers.get('content-type')||'').toLowerCase();
@@ -83,7 +75,7 @@ export default {
       await env.DR_KV.delete('dr:code');
       const token=randHex(32);
       await env.DR_KV.put('dr:session:'+await sha(token),'1',{expirationTtl:86400});
-      return json({ok:true},200,{'set-cookie':`dr_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400`});
+      return json({ok:true},200,{'set-cookie':`__Host-dr_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400`});
     }
     if (url.pathname==='/api/visit' && request.method==='POST') {
       if(!(await rateLimit(env,request,'visit',300,3600)))return json({ok:true});
@@ -175,16 +167,13 @@ export default {
     }
     if (url.pathname==='/api/session' && request.method==='GET') {
       const email=await studentSessionEmail(env,request);
-      if(!email) return json({ok:false,error:'no_session'});
+      if(!email) return json({ok:false,error:'no_session'},401);
       const raw=await env.DR_KV.get('student:'+await sha(email));
-      if(!raw) return json({ok:false,error:'no_student'});
+      if(!raw) return json({ok:false,error:'no_student'},401);
       const rec=JSON.parse(raw); const day=new Date().toISOString().slice(0,10);
+      rec.lastSeen=day; await env.DR_KV.put('student:'+await sha(email),JSON.stringify(rec));
       const token=cookieVal(request,'student_session');
-      /* Write to KV at most once a day per student, not on every page load. */
-      if(rec.lastSeen!==day){
-        rec.lastSeen=day; await env.DR_KV.put('student:'+await sha(email),JSON.stringify(rec));
-        await env.DR_KV.put('student-session:'+await sha(token),email,{expirationTtl:SESSION_TTL});
-      }
+      await env.DR_KV.put('student-session:'+await sha(token),email,{expirationTtl:SESSION_TTL});
       return json({ok:true,account:{name:rec.name,email:rec.email,place:rec.place,postcode:rec.postcode,dob:rec.dob,gender:rec.gender}},200,{'set-cookie':studentCookie(token)});
     }
     if (url.pathname==='/api/activity' && request.method==='POST') {
@@ -206,11 +195,11 @@ export default {
     if (url.pathname==='/api/signout' && request.method==='POST') {
       const token=cookieVal(request,'student_session');
       if(token) await env.DR_KV.delete('student-session:'+await sha(token));
-      return json({ok:true},200,{'set-cookie':'student_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0'});
+      return json({ok:true},200,{'set-cookie':'student_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Domain=.regaplatform.com; Max-Age=0'});
     }
     if (url.pathname==='/api/dr/stats' && request.method==='GET') {
       if(!(await rateLimit(env,request,'stats',60,600)))return json({ok:false,error:'rate_limited'},429);
-      const m=cookieVal(request,'dr_session');
+      const m=cookieVal(request,'__Host-dr_session');
       if(!m || !(await env.DR_KV.get('dr:session:'+await sha(m)))) return json({ok:false,error:'unauthorized'},401);
       async function all(prefix){let out=[],cursor;do{const l=await env.DR_KV.list({prefix,cursor,limit:1000});cursor=l.list_complete?null:l.cursor;for(const k of l.keys){const v=await env.DR_KV.get(k.name);if(v){try{out.push({key:k.name,...JSON.parse(v)})}catch(e){}}}}while(cursor&&out.length<20000);return out}
       const visits=await all('visit:'); const students=await all('student:'); const acts=await all('activity:');
