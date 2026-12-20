@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /dr
+
+Sitemap: https://www.regaplatform.com/sitemap.xml
