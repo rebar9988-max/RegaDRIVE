@@ -1,21 +1,15 @@
 const ADMIN='2233rega@gmail.com';
 const SESSION_TTL=90*86400; /* 3 months, renewed every visit */
-const CSP="default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.zippopotam.us https://cloudflareinsights.com; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests";
+const CSP="default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://cloudflareinsights.com; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests";
 function secHeaders(h){h.set('content-security-policy',CSP);h.set('strict-transport-security','max-age=31536000; includeSubDomains');h.set('x-content-type-options','nosniff');h.set('x-frame-options','DENY');h.set('referrer-policy','strict-origin-when-cross-origin');h.set('permissions-policy','camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');h.set('cross-origin-opener-policy','same-origin');h.set('cross-origin-resource-policy','same-origin');h.set('x-permitted-cross-domain-policies','none');return h}
 function wrap(res){const h=secHeaders(new Headers(res.headers));return new Response(res.body,{status:res.status,statusText:res.statusText,headers:h})}
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function randHex(n){const a=new Uint8Array(n);crypto.getRandomValues(a);return [...a].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function timingEq(a,b){if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
-function studentCookie(token){return `student_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL}`}
-/* Clears the cookie that older versions set for every *.regaplatform.com subdomain. */
-const LEGACY_DOMAIN_COOKIE_CLEAR='student_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Domain=.regaplatform.com; Max-Age=0';
 function cookieVal(request,name){const m=(request.headers.get('cookie')||'').match(new RegExp('(?:^|; )'+name+'=([A-Za-z0-9._-]+)'));return m?m[1]:null}
-async function studentSessionEmail(env,request){const t=cookieVal(request,'student_session');if(!t||t.length>128)return null;return await env.DR_KV.get('student-session:'+await sha(t))}
 function json(o,st=200,extra={}){
   const h=new Headers({'cache-control':'no-store'});
   for(const [k,v] of Object.entries(extra))h.set(k,v);
-  /* A new host-only session cookie also expires the old subdomain-wide one. */
-  if(h.has('set-cookie')&&/^student_session=/.test(h.get('set-cookie')))h.append('set-cookie',LEGACY_DOMAIN_COOKIE_CLEAR);
   return wrap(Response.json(o,{status:st,headers:h}));
 }
 function clean(v,n){return String(v??'').replace(/[<>\u0000-\u001f\u007f]/g,'').trim().slice(0,n)}
@@ -93,115 +87,22 @@ export default {
       if(!(await env.DR_KV.get(key))) await env.DR_KV.put(key,JSON.stringify({device:clean(b.device,30)||'unknown',t:Date.now()}),{expirationTtl:400*86400});
       return json({ok:true});
     }
-    if (url.pathname==='/api/student/request-code' && request.method==='POST') {
-      if(!(await rateLimit(env,request,'stu-reqcode',3,3600)))return json({ok:false,error:'rate_limited'},429,{'retry-after':'3600'});
-      const b=await readJson(request); if(!b)return json({ok:false,error:'bad_request'},400);
-      const email=clean(b.email,120).toLowerCase();
-      if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))return json({ok:false,error:'bad_email'},400);
-      const name=clean(b.name,80),place=clean(b.place,80),dob=clean(b.dob,10);
-      const gender=['male','female'].includes(b.gender)?b.gender:'';
-      const postcode=clean(b.postcode||b.cap,10);
-      if(name.split(/\s+/).filter(Boolean).length<3||place.length<2||!gender||!/^\d{5}$/.test(postcode))return json({ok:false,error:'bad_profile'},400);
-      if(dob){const d=new Date(dob+'T00:00:00Z');const age=(Date.now()-d.getTime())/(365.25*86400e3);if(isNaN(d)||age<10||age>100)return json({ok:false,error:'bad_dob'},400);}
-      const eh=await sha(email);
-      const last=Number(await env.DR_KV.get('stu-code:last:'+eh)||0);
-      if(Date.now()-last<60000)return json({ok:false,error:'wait'},429,{'retry-after':'60'});
-      if(!(await rateLimit(env,request,'stu-reqcode-day',10,86400)))return json({ok:false,error:'rate_limited'},429);
-      const dayCount=Number(await env.DR_KV.get('stu-code:day:'+eh+':'+new Date().toISOString().slice(0,10))||0);
-      if(dayCount>=5)return json({ok:false,error:'rate_limited'},429,{'retry-after':'86400'});
-      const code=String(100000+(crypto.getRandomValues(new Uint32Array(1))[0]%900000));
-      const salt=randHex(16);
-      const rec={hash:await sha(code+salt+email),salt,exp:Date.now()+10*60*1000,attempts:0,profile:{name,email,place,dob,gender,postcode,device:clean(b.device,30)}};
-      await env.DR_KV.put('stu-code:'+eh,JSON.stringify(rec),{expirationTtl:600});
-      await env.DR_KV.put('stu-code:last:'+eh,String(Date.now()),{expirationTtl:3600});
-      await env.DR_KV.put('stu-code:day:'+eh+':'+new Date().toISOString().slice(0,10),String(dayCount+1),{expirationTtl:90000});
-      try{
-        const mailer=env.STUDENT_EMAIL||(email===ADMIN?env.ADMIN_EMAIL:null);
-        if(!mailer)throw new Error('no_mailer');
-        await mailer.send({to:email,from:{email:'admin@regaplatform.com',name:'RegaDRIVE'},subject:'RegaDRIVE — کۆدی پشتڕاستکردنەوە / Codice di verifica',text:`کۆدی پشتڕاستکردنەوەکەت: ${code}\nبۆ ١٠ خولەک کاردەکات. ئەگەر تۆ داوات نەکردووە، پشتگوێی بخە.\n\nIl tuo codice di verifica: ${code}\nValido per 10 minuti. Se non lo hai richiesto, ignoralo.`,html:`<div style="font-family:sans-serif;text-align:center;padding:32px"><h2>RegaDRIVE</h2><p>کۆدی پشتڕاستکردنەوە · Codice di verifica</p><div style="font-size:40px;font-weight:800;letter-spacing:8px;color:#0B4F3A">${code}</div><p>بۆ ١٠ خولەک کاردەکات · Valido per 10 minuti</p></div>`});
-      }catch(e){await env.DR_KV.delete('stu-code:'+eh);return json({ok:false,error:'send_failed'},503);}
-      return json({ok:true});
-    }
-    if (url.pathname==='/api/student/verify-code' && request.method==='POST') {
-      if(!(await rateLimit(env,request,'stu-verify',10,600)))return json({ok:false,error:'rate_limited'},429,{'retry-after':'600'});
-      const b=await readJson(request); if(!b)return json({ok:false,error:'bad_request'},400);
-      const email=clean(b.email,120).toLowerCase();
-      const code=clean(b.code,10); if(!/^\d{6}$/.test(code))return json({ok:false,error:'wrong'},400);
-      const eh=await sha(email);
-      const raw=await env.DR_KV.get('stu-code:'+eh); if(!raw)return json({ok:false,error:'expired'},400);
-      const rec=JSON.parse(raw);
-      if(Date.now()>rec.exp){await env.DR_KV.delete('stu-code:'+eh);return json({ok:false,error:'expired'},400);}
-      if(rec.attempts>=5){await env.DR_KV.delete('stu-code:'+eh);return json({ok:false,error:'locked'},429);}
-      const candidate=await sha(code+(rec.salt||'')+email);
-      if(!timingEq(candidate,rec.hash)){rec.attempts++;await env.DR_KV.put('stu-code:'+eh,JSON.stringify(rec),{expirationTtl:Math.max(60,Math.floor((rec.exp-Date.now())/1000))});return json({ok:false,error:'wrong',attemptsLeft:Math.max(0,5-rec.attempts)},400);}
-      await env.DR_KV.delete('stu-code:'+eh);
-      const p=rec.profile,day=new Date().toISOString().slice(0,10);
-      const existingRaw=await env.DR_KV.get('student:'+eh);
-      const existing=existingRaw?JSON.parse(existingRaw):null;
-      const student={name:p.name,email,place:p.place,dob:p.dob,gender:p.gender,postcode:p.postcode,device:p.device||'',registered:existing?existing.registered:day,lastSeen:day,progress:existing?existing.progress:null,emailVerified:true};
-      await env.DR_KV.put('student:'+eh,JSON.stringify(student));
-      const token=randHex(32);
-      await env.DR_KV.put('student-session:'+await sha(token),email,{expirationTtl:SESSION_TTL});
-      return json({ok:true,account:{name:student.name,email,place:student.place,postcode:student.postcode,dob:student.dob,gender:student.gender}},200,{'set-cookie':studentCookie(token)});
-    }
-    if (url.pathname==='/api/register' && request.method==='POST') {
-      if(!(await rateLimit(env,request,'register',10,3600)))return json({ok:false,error:'rate_limited'},429,{'retry-after':'3600'});
-      const b=await readJson(request); if(!b)return json({ok:false},400);
-      const email=clean(b.email,120).toLowerCase();
-      if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json({ok:false,error:'bad_email'},400);
-      const name=clean(b.name,80), place=clean(b.place,80), dob=clean(b.dob,10);
-      const gender=['male','female'].includes(b.gender)?b.gender:'';
-      const postcode=clean(b.postcode||b.cap,10);
-      if(postcode&&!/^\d{5}$/.test(postcode))return json({ok:false,error:'bad_postcode'},400);
-      if(dob){const d=new Date(dob+'T00:00:00Z');const age=(Date.now()-d.getTime())/(365.25*86400e3);if(isNaN(d)||age<10||age>100)return json({ok:false,error:'bad_dob'},400);}
-      const day=new Date().toISOString().slice(0,10);
-      const existingRaw=await env.DR_KV.get('student:'+await sha(email));
-      const existing=existingRaw?JSON.parse(existingRaw):null;
-      const sessionEmail=await studentSessionEmail(env,request);
-      if(sessionEmail!==email)return json({ok:false,error:'code_required'},401);
-      /* Existing account on a new device: identity must match, knowing only the email is not enough to overwrite/take over */
-      if(existing&&sessionEmail!==email){
-        const norm=s=>clean(s,80).toLowerCase().replace(/\s+/g,' ');
-        if(norm(existing.name)!==norm(name)||(existing.dob&&existing.dob!==dob))return json({ok:false,error:'identity_mismatch'},409);
-      }
-      let progress=null;
-      if(b.progress&&typeof b.progress==='object'&&JSON.stringify(b.progress).length<=8192)progress=b.progress;
-      const rec={name,email,place,dob,gender,postcode,device:clean(b.device,30),registered:existing?existing.registered:day,lastSeen:day,progress:progress||(existing?existing.progress:null)};
-      await env.DR_KV.put('student:'+await sha(email),JSON.stringify(rec));
-      let token=cookieVal(request,'student_session');
-      if(!token||sessionEmail!==email)token=randHex(32);
-      await env.DR_KV.put('student-session:'+await sha(token),email,{expirationTtl:SESSION_TTL});
-      return json({ok:true},200,{'set-cookie':studentCookie(token)});
+    if ((url.pathname==='/api/student/request-code'||url.pathname==='/api/student/verify-code'||url.pathname==='/api/register') && request.method==='POST') {
+      /* Anonymous app: no registration, no personal data collection. */
+      return json({ok:false,error:'registration_disabled'},410);
     }
     if (url.pathname==='/api/session' && request.method==='GET') {
-      const email=await studentSessionEmail(env,request);
-      if(!email) return json({ok:false,error:'no_session'});
-      const raw=await env.DR_KV.get('student:'+await sha(email));
-      if(!raw) return json({ok:false,error:'no_student'});
-      const rec=JSON.parse(raw); const day=new Date().toISOString().slice(0,10);
-      const token=cookieVal(request,'student_session');
-      /* Write to KV at most once a day per student, not on every page load. */
-      if(rec.lastSeen!==day){
-        rec.lastSeen=day; await env.DR_KV.put('student:'+await sha(email),JSON.stringify(rec));
-        await env.DR_KV.put('student-session:'+await sha(token),email,{expirationTtl:SESSION_TTL});
-      }
-      return json({ok:true,account:{name:rec.name,email:rec.email,place:rec.place,postcode:rec.postcode,dob:rec.dob,gender:rec.gender}},200,{'set-cookie':studentCookie(token)});
+      return json({ok:false,error:'anonymous'},200,{'set-cookie':'student_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0'});
     }
     if (url.pathname==='/api/activity' && request.method==='POST') {
       if(!(await rateLimit(env,request,'activity',300,3600)))return json({ok:true});
       const b=await readJson(request); if(!b)return json({ok:false},400);
       const day=new Date().toISOString().slice(0,10);
-      /* identity comes from the session cookie only, never from the request body */
-      const email=await studentSessionEmail(env,request)||'';
       const anon=clean(b.anonId,64);
-      const id=email||(/^[A-Za-z0-9_-]{8,64}$/.test(anon)?anon:''); if(!id) return json({ok:false},400);
-      const key=`activity:${day}:${await sha(id)}`;
-      if(!(await env.DR_KV.get(key))) await env.DR_KV.put(key,JSON.stringify({device:clean(b.device,30)||'unknown',email,t:Date.now()}),{expirationTtl:400*86400});
-      if(email){const raw=await env.DR_KV.get('student:'+await sha(email));if(raw){const rec=JSON.parse(raw);rec.lastSeen=day;if(b.device)rec.device=clean(b.device,30);await env.DR_KV.put('student:'+await sha(email),JSON.stringify(rec));}}
-      const token=cookieVal(request,'student_session');
-      const headers={};
-      if(token&&email){await env.DR_KV.put('student-session:'+await sha(token),email,{expirationTtl:SESSION_TTL});headers['set-cookie']=studentCookie(token);}
-      return json({ok:true},200,headers);
+      if(!/^[A-Za-z0-9_-]{8,64}$/.test(anon)) return json({ok:false},400);
+      const key=`activity:${day}:${await sha(anon)}`;
+      if(!(await env.DR_KV.get(key))) await env.DR_KV.put(key,JSON.stringify({device:clean(b.device,30)||'unknown',t:Date.now()}),{expirationTtl:400*86400});
+      return json({ok:true});
     }
     if (url.pathname==='/api/signout' && request.method==='POST') {
       const token=cookieVal(request,'student_session');
@@ -213,17 +114,16 @@ export default {
       const m=cookieVal(request,'__Host-dr_session');
       if(!m || !(await env.DR_KV.get('dr:session:'+await sha(m)))) return json({ok:false,error:'unauthorized'},401);
       async function all(prefix){let out=[],cursor;do{const l=await env.DR_KV.list({prefix,cursor,limit:1000});cursor=l.list_complete?null:l.cursor;for(const k of l.keys){const v=await env.DR_KV.get(k.name);if(v){try{out.push({key:k.name,...JSON.parse(v)})}catch(e){}}}}while(cursor&&out.length<20000);return out}
-      const visits=await all('visit:'); const students=await all('student:'); const acts=await all('activity:');
-      const daily={}; for(const v of visits){const d=v.key.split(':')[1];daily[d]=daily[d]||{date:d,visitors:0,registrations:0};daily[d].visitors++}
-      for(const st of students){const d=st.registered;if(d){daily[d]=daily[d]||{date:d,visitors:0,registrations:0};daily[d].registrations++}}
-      for(const a of acts){const d=a.key.split(':')[1];daily[d]=daily[d]||{date:d,visitors:0,registrations:0};daily[d].active=(daily[d].active||0)+1}
-      return json({ok:true,totalVisitors:visits.length,totalStudents:students.length,totalActivity:acts.length,daily:Object.values(daily).sort((a,b)=>a.date<b.date?-1:1),students:students.map(({key,progress,...r})=>r),devices:visits.reduce((a,v)=>(a[v.device]=(a[v.device]||0)+1,a),{})});
+      const visits=await all('visit:'); const acts=await all('activity:');
+      const daily={}; for(const v of visits){const d=v.key.split(':')[1];daily[d]=daily[d]||{date:d,visitors:0,registrations:0,active:0};daily[d].visitors++}
+      for(const a of acts){const d=a.key.split(':')[1];daily[d]=daily[d]||{date:d,visitors:0,registrations:0,active:0};daily[d].active++}
+      return json({ok:true,totalVisitors:visits.length,totalStudents:acts.length,totalActivity:acts.length,totals:{visitors:visits.length,students:acts.length,registrations:0},daily:Object.values(daily).sort((a,b)=>a.date<b.date?-1:1),students:[],devices:visits.reduce((a,v)=>(a[v.device]=(a[v.device]||0)+1,a),{})});
     }
     if(isApi)return json({ok:false,error:'not_found'},404);
     if (url.pathname==='/manifest.webmanifest') {
       return wrap(Response.json({
         name:'RegaDRIVE Italia — Patente B', short_name:'RegaDRIVE',
-        description:'Italian driving theory (Patente B) in Sorani Kurdish and Italian: 7,020 Vero/Falso questions, mock exam, signs, lessons and vocabulary. Example questions, not official.',
+        description:'Italian driving theory (Patente B) in Sorani Kurdish and Italian: 7,020 Vero/Falso questions, mock exam, signs, lessons and vocabulary. Free, no registration.',
         id:'/', start_url:'/?source=pwa', scope:'/', display:'standalone',
         orientation:'portrait', lang:'ckb', dir:'rtl',
         background_color:'#F0EEE9', theme_color:'#0B4F3A',
@@ -235,8 +135,8 @@ export default {
       },{headers:{'content-type':'application/manifest+json','cache-control':'public, max-age=3600'}}));
     }
     if (url.pathname==='/sw.js') {
-      const sw=`const CACHE='regadrive-shell-v3';
-const SHELL=['/','/index.html','/manifest.webmanifest','/assets/logo-emblem.png','/assets/logo-emblem.webp','/assets/logo-full.webp','/assets/gender-male.webp','/assets/gender-female.webp'];
+      const sw=`const CACHE='regadrive-shell-v4';
+const SHELL=['/','/index.html','/manifest.webmanifest','/assets/logo-emblem.png','/assets/logo-emblem.webp','/assets/logo-full.webp'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
