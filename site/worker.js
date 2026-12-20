@@ -183,7 +183,7 @@ export default {
       },{headers:{'content-type':'application/manifest+json','cache-control':'public, max-age=3600'}}));
     }
     if (url.pathname==='/sw.js') {
-      const sw=`const CACHE='regadrive-shell-v5';
+      const sw=`const CACHE='regadrive-shell-v6';
 const SHELL=['/','/index.html','/manifest.webmanifest','/assets/logo-emblem.png','/assets/logo-emblem.webp','/assets/logo-full.webp'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -205,9 +205,9 @@ self.addEventListener('fetch',e=>{
     if (url.pathname==='/sitemap.xml') return wrap(new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>https://www.regaplatform.com/</loc>\n    <lastmod>2026-12-20</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>\n  <url>\n    <loc>https://www.regaplatform.com/about</loc>\n    <lastmod>2026-12-20</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.6</priority>\n  </url>\n</urlset>\n',{headers:{'content-type':'application/xml; charset=utf-8','cache-control':'public, max-age=86400'}}));
 
     const LEGAL={
-      '/about':['دەربارەی ئێمە · Chi siamo','<p>RegaDRIVE بەشێکە لە پلاتفۆرمی REGA | Powered by Regaplatform.com. فێربوونی تیۆریی شۆفێری ئیتاڵیا (Patente B) بە کوردی سۆرانی و ئیتاڵی: ٧٬٠٢٠ پرسیار، تاقیکردنەوەی نموونەیی، نیشانە، وانە و فلاشکارت — خۆڕایی.</p><p lang="it" dir="ltr">RegaDRIVE, parte della piattaforma REGA: teoria Patente B in curdo sorani e italiano, gratis.</p>']
+      '/about':['دەربارەی ئێمە · Chi siamo','<p>RegaDRIVE سەر بە Rega24یە و بەشێکە لە پڕۆژەکانی Rega24. فێربوونی تیۆریی شۆفێری ئیتاڵیا (Patente B) بە کوردی سۆرانی و ئیتاڵی: ٧٬٠٢٠ پرسیار، تاقیکردنەوەی نموونەیی، نیشانە، وانە و فلاشکارت — خۆڕایی.</p><p lang="it" dir="ltr">RegaDRIVE fa parte dei progetti Rega24: teoria Patente B in curdo sorani e italiano, gratis.</p>']
     };
-    if(LEGAL[url.pathname]){const [title,body]=LEGAL[url.pathname];return wrap(new Response('<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' — RegaDRIVE</title><link rel="canonical" href="https://www.regaplatform.com'+url.pathname+'"><style>body{margin:0;background:#F0EEE9;color:#14181d;font-family:system-ui,sans-serif;line-height:1.95}main{max-width:760px;margin:0 auto;padding:28px 18px 60px}a{color:#0B4F3A}h1{font-size:26px}</style></head><body><main><p><a href="/">← RegaDRIVE</a> — بەشێک لە پلاتفۆرمی REGA | Powered by Regaplatform.com</p><h1>'+title+'</h1>'+body+'<hr><nav><a href="/about">دەربارەی ئێمە</a></nav></main></body></html>',{headers:{'content-type':'text/html; charset=utf-8','cache-control':'public, max-age=3600'}}));}
+    if(LEGAL[url.pathname]){const [title,body]=LEGAL[url.pathname];return wrap(new Response('<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' — RegaDRIVE</title><link rel="canonical" href="https://www.regaplatform.com'+url.pathname+'"><style>body{margin:0;background:#F0EEE9;color:#14181d;font-family:system-ui,sans-serif;line-height:1.95}main{max-width:760px;margin:0 auto;padding:28px 18px 60px}a{color:#0B4F3A}h1{font-size:26px}</style></head><body><main><p><a href="/">← RegaDRIVE</a> — سەر بە Rega24یە، بەشێکە لە پڕۆژەکانی Rega24</p><h1>'+title+'</h1>'+body+'<hr><nav><a href="/about">دەربارەی ئێمە</a></nav></main></body></html>',{headers:{'content-type':'text/html; charset=utf-8','cache-control':'public, max-age=3600'}}));}
     if (url.pathname==='/dr'||url.pathname==='/dr/') return wrap(Response.redirect(url.origin+'/#/dr',302));
     if(request.method!=='GET'&&request.method!=='HEAD')return wrap(new Response('Method Not Allowed',{status:405,headers:{allow:'GET, HEAD'}}));
     const res=await env.ASSETS.fetch(request);
