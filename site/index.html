@@ -1380,77 +1380,6 @@ body.dark header::before{background:#062E22}
   <span class="tri"><i></i><i></i><i></i></span>
   <small>Patente B · Teoria in curdo</small>
 </div>
-<div class="welcome" id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
-  <button type="button" class="welcome-close" id="welcomeCloseBtn" onclick="closeWelcomeGate()" aria-label="داخستن" title="داخستن"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <div class="welcome-card">
-    <img class="brand-full" src="assets/logo-full.webp" alt="RegaDRIVE Italia" width="176" height="180" fetchpriority="high" decoding="async">
-    <span class="tri" aria-hidden="true"><i></i><i></i><i></i></span>
-    <h1 id="welcomeTitle"></h1>
-    <p class="welcome-sub" id="welcomeSub"></p>
-    <span class="free-pill" id="freePill"></span>
-    <p class="no-pay" id="noPayNote"></p>
-    <div class="welcome-benefits" id="welcomeBenefits"></div>
-    <form id="signInForm" novalidate onsubmit="return submitSignIn(event)">
-      <div class="field">
-        <label for="welcomeEmail" id="welcomeEmailLabel"></label>
-        <input id="welcomeEmail" type="email" inputmode="email" dir="ltr" maxlength="80" autocomplete="email" aria-describedby="welcomeEmailErr" oninput="clearWelcomeErr('email')">
-        <span class="field-err" id="welcomeEmailErr" role="alert"></span>
-      </div>
-      <div class="field">
-        <label for="welcomeName" id="welcomeNameLabel"></label>
-        <input id="welcomeName" type="text" dir="ltr" lang="en" maxlength="60" autocomplete="name" autocapitalize="words" spellcheck="false" placeholder="" aria-describedby="welcomeNameErr" oninput="clearWelcomeErr('name')">
-        <span class="field-err" id="welcomeNameErr" role="alert"></span>
-      </div>
-      <div class="field">
-        <label id="welcomeDobLabel"></label>
-        <div class="dob-row" dir="ltr" role="group" aria-labelledby="welcomeDobLabel">
-          <select id="dobDay" autocomplete="bday-day" aria-describedby="welcomeDobErr" onchange="clearWelcomeErr('dob')"></select>
-          <select id="dobMonth" autocomplete="bday-month" aria-describedby="welcomeDobErr" onchange="clearWelcomeErr('dob')"></select>
-          <select id="dobYear" autocomplete="bday-year" aria-describedby="welcomeDobErr" onchange="clearWelcomeErr('dob')"></select>
-        </div>
-        <span class="field-err" id="welcomeDobErr" role="alert"></span>
-      </div>
-      <div class="place-row">
-        <div class="field">
-          <label for="welcomePlace" id="welcomePlaceLabel"></label>
-          <input id="welcomePlace" type="text" dir="ltr" lang="it" maxlength="60" autocomplete="address-level2" autocapitalize="words" spellcheck="false" aria-describedby="welcomePlaceErr capStatus" oninput="onPlaceInput()">
-          <span class="field-err" id="welcomePlaceErr" role="alert"></span>
-        </div>
-        <div class="field">
-          <label for="welcomeCap" id="welcomeCapLabel"></label>
-          <input id="welcomeCap" type="text" inputmode="numeric" pattern="[0-9]*" dir="ltr" maxlength="5" autocomplete="postal-code" aria-describedby="welcomeCapErr capStatus" oninput="onCapInput()" onblur="if(cleanCap(this.value).length===5)verifyCap(false)">
-          <span class="field-err" id="welcomeCapErr" role="alert"></span>
-        </div>
-      </div>
-      <div class="cap-status" id="capStatus" role="status" aria-live="polite"></div>
-      <div class="field">
-        <label id="welcomeGenderLabel"></label>
-        <div class="gender-row" role="group" aria-labelledby="welcomeGenderLabel">
-          <button type="button" class="gender-btn" id="genderMale" aria-pressed="false" onclick="setWelcomeGender('male')"></button>
-          <button type="button" class="gender-btn" id="genderFemale" aria-pressed="false" onclick="setWelcomeGender('female')"></button>
-        </div>
-        <span class="field-err" id="welcomeGenderErr" role="alert"></span>
-      </div>
-      <label class="declare-row" id="declareRow" for="welcomeDeclare">
-        <input id="welcomeDeclare" type="checkbox" aria-describedby="welcomeDeclareErr" onchange="clearWelcomeErr('declare')">
-        <span id="welcomeDeclareLabel"></span>
-      </label>
-      <span class="field-err" id="welcomeDeclareErr" role="alert"></span>
-      <div class="field" id="codeField" style="display:none">
-        <label for="welcomeCode" id="welcomeCodeLabel"></label>
-        <input id="welcomeCode" type="text" inputmode="numeric" pattern="[0-9]*" dir="ltr" maxlength="6" autocomplete="one-time-code" style="text-align:center;font-size:24px;letter-spacing:8px;font-weight:800" aria-describedby="welcomeCodeErr codeStatus" oninput="clearWelcomeErr('code')">
-        <span class="field-err" id="welcomeCodeErr" role="alert"></span>
-        <div class="cap-status" id="codeStatus" role="status" aria-live="polite"></div>
-        <button type="button" class="btn btn-ghost btn-block" id="codeResendBtn" style="margin-top:8px" onclick="resendStudentCode()"></button>
-      </div>
-      <button class="btn btn-em btn-block" type="submit" id="signInBtn"></button>
-    </form>
-    <button type="button" class="btn btn-ghost btn-block" id="welcomeBackBtn" style="display:none;margin-top:10px" onclick="closeWelcomeGate()"></button>
-    <button type="button" class="btn btn-ghost btn-block" id="guestBtn" style="display:none" onclick="enterAsGuest()"></button>
-    <div class="honest-note"><span data-ic="info"></span><span id="honestNote"></span></div>
-    <div class="welcome-langs" id="welcomeLangs" role="group" aria-label="language"></div>
-  </div>
-</div>
 <div class="wrap" id="mainContent" tabindex="-1">
   <header>
     <div class="logo">
@@ -1660,10 +1589,6 @@ body.dark header::before{background:#062E22}
       </div>
     </div>
     <div class="glass" style="padding:20px;margin-top:14px">
-      <div class="field" style="margin-top:0">
-        <label for="nameInput" data-i18n="yourName">ناوەکەت</label>
-        <input id="nameInput" value="" dir="ltr" lang="en" maxlength="60" autocomplete="name" autocapitalize="words" spellcheck="false" placeholder="" oninput="saveProfile(true)">
-      </div>
       <div class="field">
         <label for="goalSel" data-i18n="goal">ئامانجی ڕۆژانە</label>
         <select id="goalSel" onchange="saveProfile(true)">
@@ -2331,7 +2256,7 @@ customBookmarks:{ckb:'ڕاهێنانی هەڵگیراوەکان',it:'Esercizi su
 examAttempts:{ckb:'تاقیکردنەوەکان',it:'Esami svolti'},
 bestExam:{ckb:'باشترین ئەنجام',it:'Miglior risultato'},
 lastExam:{ckb:'دوایین ئەنجام',it:'Ultimo risultato'},
-sessionNote:{ckb:'لەسەر ئەم ئامێرە بۆ ٣ مانگ بە چوونەژوورەوە دەمێنیتەوە و بە هەر سەردان و چالاکییەک خۆکار نوێ دەبێتەوە؛ کەس ناتوانێت دەرت بکات — تەنها خۆت لە پرۆفایلەکەت دەتوانیت دەربچیت. هەژمار و پێشکەوتنەکەت لەسەر ئەم ئامێرە پاشەکەوت دەبن.',it:'Su questo dispositivo resti connesso per 3 mesi e la sessione si rinnova automaticamente a ogni visita e attività; nessuno può disconnetterti — puoi uscire solo tu dal tuo profilo. Account e progressi sono salvati su questo dispositivo.'},
+sessionNote:{ckb:'پێشکەوتنەکەت تەنها لەسەر ئەم ئامێرە پاشەکەوت دەبێت؛ هیچ ناو و ئیمەیڵێک کۆ ناکرێتەوە.',it:'I tuoi progressi sono salvati solo su questo dispositivo; nessun nome o email viene raccolto.'},
 savedToast:{ckb:'پاشەکەوت کرا',it:'Salvato'},
 namePlaceholder:{ckb:'ناوەکەت بنووسە',it:'Scrivi il tuo nome'},
 resetTitle:{ckb:'سڕینەوەی پێشکەوتن؟',it:'Cancellare i progressi?'},
@@ -2574,7 +2499,7 @@ var S={lang:'ckb',dark:false,view:'home',name:'',email:'',gender:'',dob:'',place
  exam:null,signCat:'all',signQuery:'',lesson:-1,flipped:{},showAllReview:false};
 /* /dr owner dashboard: fixed owner email, code only to this address, no other email accepted */
 var DR_OWNER_EMAIL='2233rega@gmail.com';
-var APP_SETTINGS={signInRequired:true,showSampleLabel:false};
+var APP_SETTINGS={signInRequired:false,showSampleLabel:false};
 var DR={unlocked:false,code:null,codeExpires:0,attempts:0,lockedUntil:0,resendAt:0,
  requested:false,query:'',timer:null,error:'',status:'',focusCode:false,genderFilter:'all',placeFilter:'all',sortBy:'last',chartMetric:'exams',section:'overview',
  step:'email',emailInput:'',sending:false,verifying:false,shake:false,
@@ -2582,11 +2507,9 @@ var DR={unlocked:false,code:null,codeExpires:0,attempts:0,lockedUntil:0,resendAt
 var DR_API_REQUEST='/api/dr/request-code';
 var DR_API_VERIFY='/api/dr/verify-code';
 var API_VISIT='/api/visit';
-var API_REGISTER='/api/register';
 var API_ACTIVITY='/api/activity';
 var API_DR_STATS='/api/dr/stats';
 var API_SESSION='/api/session';var API_SIGNOUT='/api/signout';
-var API_STU_REQ='/api/student/request-code';var API_STU_VERIFY='/api/student/verify-code';
 var CODE_STEP=false,CODE_PROFILE=null;
 var WELCOME_GENDER='';
 var ACTIVITY=[];
@@ -2604,7 +2527,7 @@ var SESSION_MS=90*24*60*60*1000; /* 3 months */
 var SESSION_EXPIRES_AT=0;
 var RESTORED_DARK=null;
 var persistTimer=null;
-function isStudentSignedIn(){return !!(S.currentKey&&S.email&&!S.guest)}
+function isStudentSignedIn(){return true} /* anonymous entry: no registration, full access */
 function touchSession(){
  if(!isStudentSignedIn())return;
  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
@@ -2662,43 +2585,24 @@ function sanitizeProgress(p){
   streak:(p.streak&&typeof p.streak==='object')?{last:String(p.streak.last||''),days:Math.max(0,parseInt(p.streak.days,10)||0)}:{last:'',days:0}};
 }
 function sanitizeAccount(a){
- if(!a||typeof a!=='object'||!a.email)return null;
- return {name:String(a.name||''),email:String(a.email),
-  gender:(a.gender==='male'||a.gender==='female')?a.gender:'',
-  dob:String(a.dob||''),place:String(a.place||''),
-  postcode:/^\d{5}$/.test(String(a.postcode||a.cap||''))?String(a.postcode||a.cap):'',
-  declared:!!a.declared,
-  lastSeen:parseInt(a.lastSeen,10)||0,guest:false,
+ if(!a||typeof a!=='object')return null;
+ return {name:'',email:'',gender:'',dob:'',place:'',postcode:'',declared:false,
+  lastSeen:parseInt(a.lastSeen,10)||0,guest:true,
   progress:sanitizeProgress(a.progress)};
 }
 function persistNow(){
  if(persistTimer){clearTimeout(persistTimer);persistTimer=null}
  try{
-  var accounts={};
-  Object.keys(S.accounts||{}).forEach(function(k){
-   var a=S.accounts[k];
-   if(!a||a.guest||!a.email)return;
-   accounts[k]={name:a.name,email:a.email,gender:a.gender,dob:a.dob,place:a.place,postcode:a.postcode||'',
-    declared:!!a.declared,lastSeen:a.lastSeen||0,guest:false,
-    progress:serializeProgress(a.progress)};
-  });
-  var signedIn=isStudentSignedIn();
-  var payload={v:1,
-   currentKey:signedIn?S.currentKey:null,
-   expiresAt:signedIn?SESSION_EXPIRES_AT:0,
-   lastActivityAt:signedIn?S.lastSeen:0,
+  var payload={v:1,currentKey:'anon',expiresAt:0,lastActivityAt:Date.now(),
    lang:(S.lang==='it'?'it':'ckb'),dark:!!S.dark,
-   settings:{signInRequired:!!APP_SETTINGS.signInRequired,
-    showSampleLabel:!!APP_SETTINGS.showSampleLabel},
-   accounts:accounts};
+   settings:{signInRequired:false,showSampleLabel:!!APP_SETTINGS.showSampleLabel},
+   accounts:{anon:{name:'',email:'',gender:'',dob:'',place:'',postcode:'',declared:false,
+    lastSeen:Date.now(),guest:true,progress:serializeProgress(snapshotProgress())}}};
   var serialized=JSON.stringify(payload);
   window.localStorage.setItem(STUDENT_STORE_KEY,serialized);
   try{window.localStorage.setItem(STUDENT_STORE_KEY+'-backup',serialized)}catch(e2){}
-  try{ /* identity cookie mirror: survives localStorage eviction (Safari ITP) */
-   if(signedIn){var ident=encodeURIComponent(JSON.stringify({name:S.name,email:S.email,gender:S.gender,dob:S.dob,place:S.place,postcode:S.postcode,declared:!!S.declared}));
-    document.cookie='rd_student='+ident+'; Path=/; Max-Age=7776000; SameSite=Lax; Secure';}
-  }catch(e3){}
- }catch(e){/* storage full/blocked: session keeps working in memory */}
+  try{document.cookie='rd_student=; Path=/; Max-Age=0; SameSite=Lax; Secure'}catch(e3){}
+ }catch(e){}
 }
 function schedulePersist(){
  if(persistTimer)clearTimeout(persistTimer);
@@ -2706,8 +2610,8 @@ function schedulePersist(){
 }
 /* ---- Server pings (fire-and-forget, never block the student) ----
    Visit: POST /api/visit {anonId,device} once per day.
-   Registration: POST /api/register {name,email,place,postcode,dob,gender} on
-   sign-in. Activity: POST /api/activity once per day while signed in.
+   Activity: POST /api/activity {anonId,device} once per day. No registration,
+   no personal data is ever sent.
    No passwords are ever sent. Failures are silent: the app keeps
    working on this device exactly as before. */
 var ANON_STORE_KEY='regadrive-italia-anon-v1';
@@ -2752,16 +2656,10 @@ function sendVisitPing(){
  pingOncePerDay(VISIT_DAY_KEY,API_VISIT,{anonId:anonId(),device:deviceKind()});
 }
 function sendActivityPing(){
- if(!isStudentSignedIn())return;
  pingOncePerDay(ACTIVITY_DAY_KEY,API_ACTIVITY,
-  {anonId:anonId(),email:S.email,device:deviceKind()});
+  {anonId:anonId(),device:deviceKind()});
 }
-function sendRegistration(){
- if(!isStudentSignedIn())return;
- postJson(API_REGISTER,{name:S.name,email:S.email,place:S.place,
-  postcode:S.postcode,cap:S.postcode,dob:S.dob,gender:S.gender,device:deviceKind()});
- sendActivityPing();
-}
+function sendRegistration(){}
 /* Returns the stored account to prefill when the session has expired
    (90 days without a visit), or null. A valid session is restored and
    renewed for another 90 days from this visit. */
@@ -2776,39 +2674,25 @@ function restorePersistedSession(){
    if(parsed&&parsed.v===1&&parsed.accounts&&typeof parsed.accounts==='object')data=parsed;
   }catch(e){}
  });
- if(!data){
-  try{var cm=document.cookie.match(/(?:^|; )rd_student=([^;]+)/);
-   if(cm){var ident=JSON.parse(decodeURIComponent(cm[1]));
-    if(ident&&ident.email){data={v:1,currentKey:String(ident.email).toLowerCase(),accounts:{}};
-     data.accounts[data.currentKey]={name:ident.name||'',email:ident.email,gender:ident.gender||'',dob:ident.dob||'',place:ident.place||'',postcode:ident.postcode||'',declared:!!ident.declared,lastSeen:Date.now(),guest:false,progress:null};}}
-  }catch(e){}
- }
- if(!data)return null;
- var accounts={};
- Object.keys(data.accounts).forEach(function(k){
-  var a=sanitizeAccount(data.accounts[k]);
-  if(a)accounts[k]=a;
- });
- S.accounts=accounts;
- if(data.lang==='it'||data.lang==='ckb')S.lang=data.lang;
- if(typeof data.dark==='boolean')RESTORED_DARK=data.dark;
- if(data.settings&&typeof data.settings==='object'){
-  APP_SETTINGS.signInRequired=true; /* registration always required */
-  if(typeof data.settings.showSampleLabel==='boolean')
+ try{document.cookie='rd_student=; Path=/; Max-Age=0; SameSite=Lax; Secure'}catch(e){}
+ var prog=null;
+ if(data){
+  if(data.lang==='it'||data.lang==='ckb')S.lang=data.lang;
+  if(typeof data.dark==='boolean')RESTORED_DARK=data.dark;
+  if(data.settings&&typeof data.settings.showSampleLabel==='boolean')
    APP_SETTINGS.showSampleLabel=data.settings.showSampleLabel;
+  var keys=Object.keys(data.accounts);
+  var pick=(data.currentKey&&data.accounts[data.currentKey])?data.accounts[data.currentKey]
+   :(keys.length?data.accounts[keys[0]]:null);
+  if(pick)prog=sanitizeProgress(pick.progress);
  }
- var key=data.currentKey,acct=key?accounts[key]:null;
- if(!acct)return null; /* signed out by the student: stay signed out */
- /* The server/app NEVER kicks a student out: if this device holds a
-    signed-in account, it is always restored and the 90-day session is
-    renewed from this visit, however long the gap was. The only way out
-    is the student's own sign-out in the profile. */
- S.currentKey=key;S.name=acct.name;S.email=acct.email;S.gender=acct.gender;
- S.dob=acct.dob;S.place=acct.place;S.postcode=acct.postcode||'';S.declared=acct.declared;S.guest=false;
- restoreProgress(acct.progress);
- touchSession(); /* this visit renews the 3 months */
- syncAccount();
- persistNow();
+ APP_SETTINGS.signInRequired=false;
+ S.currentKey='anon';S.name='';S.email='';S.gender='';S.dob='';S.place='';
+ S.postcode='';S.declared=false;S.guest=true;S.lastSeen=Date.now();
+ S.accounts={anon:{name:'',email:'',gender:'',dob:'',place:'',postcode:'',
+  declared:false,lastSeen:S.lastSeen,guest:true,progress:prog}};
+ restoreProgress(prog);
+ persistNow(); /* rewrites storage without any personal data */
  return null;
 }
 /* Server session: HttpOnly cookie set by the Worker (90 days, renewed
@@ -2816,18 +2700,10 @@ function restorePersistedSession(){
    (Safari ITP / private-mode cleanup / origin switch www<->apex/PWA). */
 function restoreServerSession(){
  try{
-  fetch(API_SESSION,{credentials:'same-origin',cache:'no-store'})
-  .then(function(r){return r.json()})
-  .then(function(d){
-   if(!d||!d.ok||!d.account||!d.account.email)return;
-   if(isStudentSignedIn())return; /* local session already active */
-   var a=d.account;
-   loadAccount(accountKey(a.email),a.name||'',a.email,false,false,a.gender||'',
-    {dob:a.dob||'',place:a.place||'',postcode:a.postcode||'',declared:true});
-   hideWelcome();WELCOME_GATE=false;renderAvatar();renderNav();
-   var dest2=PENDING_STUDY;PENDING_STUDY=null;if(dest2)go(dest2);else renderHome();
-   sendActivityPing();
-  }).catch(function(){});
+  if(!window.localStorage.getItem('regadrive-anon-cleanup-v1')){
+   window.localStorage.setItem('regadrive-anon-cleanup-v1','1');
+   postJson(API_SIGNOUT,{});
+  }
  }catch(e){}
 }
 function t(k){return (I18N[S.lang]&&I18N[S.lang][k])||I18N.ckb[k]||k}
@@ -3770,10 +3646,6 @@ function renderReadiness(){
 function renderProfile(){
  renderAccount();
  renderReadiness();
- document.getElementById('nameInput').value=S.name;
- document.getElementById('nameInput').placeholder='';
- var nameLbl=document.querySelector('label[for="nameInput"]');
- if(nameLbl)nameLbl.textContent=u('drColName');
  document.getElementById('goalSel').value=String(S.goal);
  var dt=document.getElementById('darkToggle');
  dt.classList.toggle('on',S.dark);dt.setAttribute('aria-checked',S.dark);dt.setAttribute('aria-label',u('darkLabel'));
@@ -3786,14 +3658,6 @@ function renderProfile(){
  renderAvatar();
 }
 function saveProfile(silent){
- var typedName=normalizeLatinName(document.getElementById('nameInput').value);
- if(!silent){
-  if(!validTripleName(typedName)){
-   document.getElementById('nameInput').value=S.name;
-   toast(u('errTripleName'));return;
-  }
-  S.name=typedName;document.getElementById('nameInput').value=typedName;
- }
  S.goal=parseInt(document.getElementById('goalSel').value,10)||20;
  syncAccount();renderAccount();
  renderAvatar();
@@ -3927,7 +3791,7 @@ function restoreProgress(snap){
 function syncAccount(){
  if(!S.currentKey){schedulePersist();return}
  touchSession();
- S.accounts[S.currentKey]={name:S.name,email:S.email,gender:S.gender,dob:S.dob,place:S.place,postcode:S.postcode,declared:S.declared,lastSeen:S.lastSeen,guest:S.guest,progress:snapshotProgress()};
+ S.currentKey='anon';S.name='';S.email='';S.gender='';S.dob='';S.place='';S.postcode='';S.declared=false;S.guest=true;S.accounts={anon:{name:'',email:'',gender:'',dob:'',place:'',postcode:'',declared:false,lastSeen:S.lastSeen,guest:true,progress:snapshotProgress()}};
  schedulePersist();
 }
 function loadAccount(key,name,email,guest,carryCurrent,gender,identity){
@@ -4009,33 +3873,8 @@ function setDobSelects(dob){
  document.getElementById('dobMonth').value=m?String(+m[2]):'';
  document.getElementById('dobYear').value=m?m[1]:'';
 }
-var WELCOME_FIELDS={
- name:{err:'welcomeNameErr',msg:'errTripleName',inputs:['welcomeName']},
- dob:{err:'welcomeDobErr',msg:'errDobChoose',inputs:['dobDay','dobMonth','dobYear']},
- place:{err:'welcomePlaceErr',msg:'errPlace',inputs:['welcomePlace']},
- cap:{err:'welcomeCapErr',msg:'errCapFormat',inputs:['welcomeCap']},
- email:{err:'welcomeEmailErr',msg:'errEmail',inputs:['welcomeEmail']},
- gender:{err:'welcomeGenderErr',msg:'errGender',inputs:['genderMale','genderFemale']},
- declare:{err:'welcomeDeclareErr',msg:'errDeclare',inputs:['welcomeDeclare','declareRow']},
- code:{err:'welcomeCodeErr',msg:'errCodeWrong',inputs:['welcomeCode']}
-};
-function setWelcomeErr(field,msgKey,text){
- S.welcomeErr=field;S.welcomeErrMsg=msgKey||null;S.welcomeErrText=text||null;
- Object.keys(WELCOME_FIELDS).forEach(function(k){
-  var f=WELCOME_FIELDS[k],on=field===k;
-  var err=document.getElementById(f.err);
-  if(err){err.textContent=on?(text||u(msgKey||f.msg)):'';err.classList.toggle('show',on)}
-  f.inputs.forEach(function(id){
-   var el=document.getElementById(id);
-   if(el)el.setAttribute('aria-invalid',on?'true':'false');
-  });
- });
-}
-function setWelcomeGender(g){
- WELCOME_GENDER=g;
- if(S.welcomeErr==='gender')setWelcomeErr(null);
- renderWelcomeGender();
-}
+function setWelcomeErr(field,msgKey,text){}
+function setWelcomeGender(g){}
 function genderPhoto(g){return g==='male'?'assets/gender-male.webp':g==='female'?'assets/gender-female.webp':''}
 function genderThumb(g,cls){
  var src=genderPhoto(g);if(!src)return '';
@@ -4050,22 +3889,8 @@ function genderAvatar(g,initial){
  if(!src)return '<span class="account-ava">'+initial+'</span>';
  return '<span class="account-ava has-photo"><img src="'+src+'" alt="" aria-hidden="true" width="54" height="54" loading="lazy"></span>';
 }
-function renderWelcomeGender(){
- [['genderMale','male'],['genderFemale','female']].forEach(function(x){
-  var b=document.getElementById(x[0]);
-  if(!b)return;
-  b.innerHTML='<span class="gender-photo"><img src="'+genderPhoto(x[1])+'" alt="" aria-hidden="true" width="320" height="262" decoding="async">'+
-   '<span class="gender-check">'+ic('check',16)+'</span></span>'+
-   '<span class="gender-name">'+esc(u(x[1]))+'</span>';
-  b.classList.toggle('sel',WELCOME_GENDER===x[1]);
-  b.setAttribute('aria-pressed',WELCOME_GENDER===x[1]);
- });
- var label=document.getElementById('welcomeGenderLabel');
- if(label)label.textContent=u('genderLabel');
-}
-function clearWelcomeErr(field){
- if(S.welcomeErr===field)setWelcomeErr(null);
-}
+function renderWelcomeGender(){}
+function clearWelcomeErr(field){}
 /* ============ ITALIAN CAP (postcode) VERIFICATION ============
    City/place + CAP are both required and must belong together: the
    5-digit CAP is checked against the real Italian lookup
@@ -4101,110 +3926,15 @@ function capIsOk(){
  return CAP_STATE.status==='loaded'&&
   CAP_STATE.cap===cleanCap(capInputEl().value)&&!!capMatchedPlace();
 }
-function renderCapState(){
- var el=document.getElementById('capStatus');if(!el)return;
- var cap=cleanCap(capInputEl().value),place=placeInputEl().value.trim();
- function show(kind,html){el.className='cap-status show '+kind;el.innerHTML=html}
- if(!cap&&!place){el.className='cap-status';el.innerHTML='';return}
- if(cap.length<5){show('hint',esc(u(cap?'errCapFormat':'capHint')));return}
- if(CAP_STATE.cap!==cap||CAP_STATE.status==='checking'){
-  show('checking','<span class="cap-spin"></span>'+esc(u('capChecking')));return;
- }
- if(CAP_STATE.status==='invalid'){
-  show('err',esc(uf('errCapInvalid',{cap:cap})));return;
- }
- if(CAP_STATE.status==='offline'){
-  show('err',esc(u('errCapOffline'))+'<br><button type="button" class="cap-use" '+
-   'onclick="verifyCap(true)">'+ic('refresh',15)+esc(u('retry'))+'</button>');return;
- }
- if(CAP_STATE.status==='loaded'){
-  var m=capMatchedPlace();
-  if(m){show('ok',ic('check',15)+' '+esc(uf('capOk',{place:m,cap:cap})));return}
-  show('err',esc(uf('errCapMismatch',{cap:cap,place:CAP_STATE.places[0]}))+
-   '<br><button type="button" class="cap-use" onclick="acceptCapPlace()">'+
-   esc(uf('capUsePlace',{place:CAP_STATE.places[0]}))+'</button>');return;
- }
- el.className='cap-status';el.innerHTML='';
-}
-function applyCapPlaces(cap,places){
- CAP_STATE.cap=cap;CAP_STATE.places=places;CAP_STATE.status='loaded';
- var placeEl=placeInputEl();
- if(!placeEl.value.trim())placeEl.value=places[0]; /* auto-fill city from CAP */
- else{var m=capMatchedPlace();if(m)placeEl.value=m} /* canonical spelling */
- renderCapState();
-}
-function verifyCap(force){
- var cap=cleanCap(capInputEl().value);
- if(cap.length!==5){
-  CAP_STATE.cap=cap;CAP_STATE.places=[];CAP_STATE.status='idle';
-  renderCapState();return Promise.resolve(false);
- }
- if(!force&&CAP_CACHE[cap]){
-  applyCapPlaces(cap,CAP_CACHE[cap]);return Promise.resolve(capIsOk());
- }
- if(CAP_STATE.cap===cap&&CAP_STATE.status==='checking'&&
-    CAP_STATE.promise&&CAP_STATE.promiseCap===cap)
-  return CAP_STATE.promise;
- var seq=++CAP_STATE.seq;
- CAP_STATE.cap=cap;CAP_STATE.places=[];CAP_STATE.status='checking';
- renderCapState();
- var ctrl=(window.AbortController)?new AbortController():null;
- var timer=ctrl?setTimeout(function(){ctrl.abort()},9000):null;
- var p=fetch('https://api.zippopotam.us/it/'+cap,{
-   headers:{'Accept':'application/json'},
-   signal:ctrl?ctrl.signal:undefined})
-  .then(function(r){
-   if(timer)clearTimeout(timer);
-   if(r.status===404)return null;
-   if(!r.ok)throw new Error('HTTP '+r.status);
-   return r.json();
-  })
-  .then(function(data){
-   if(seq!==CAP_STATE.seq)return capIsOk();
-   var places=(data&&Array.isArray(data.places))
-    ?data.places.map(function(x){return String(x['place name']||'')}).filter(Boolean):[];
-   if(!places.length){
-    CAP_STATE.status='invalid';CAP_STATE.places=[];renderCapState();return false;
-   }
-   CAP_CACHE[cap]=places;
-   applyCapPlaces(cap,places);
-   return capIsOk();
-  })
-  .catch(function(){
-   if(timer)clearTimeout(timer);
-   if(seq!==CAP_STATE.seq)return capIsOk();
-   CAP_STATE.status='offline';CAP_STATE.places=[];renderCapState();return false;
-  });
- CAP_STATE.promise=p;CAP_STATE.promiseCap=cap;
- return p;
-}
-function onCapInput(){
- var el=capInputEl(),v=cleanCap(el.value);
- if(el.value!==v)el.value=v;
- clearWelcomeErr('cap');
- clearTimeout(CAP_STATE.timer);
- CAP_STATE.seq++; /* invalidate any lookup for the previous CAP */
- if(v.length===5){
-  if(CAP_CACHE[v]){verifyCap(false);return}
-  CAP_STATE.cap=v;CAP_STATE.places=[];CAP_STATE.status='checking';
-  renderCapState();
-  CAP_STATE.timer=setTimeout(function(){verifyCap(false)},350);
- }else{
-  CAP_STATE.cap=v;CAP_STATE.places=[];CAP_STATE.status='idle';
-  renderCapState();
- }
-}
+function renderCapState(){}
+function applyCapPlaces(cap,places){}
+function verifyCap(force){}
+function onCapInput(){}
 function onPlaceInput(){
  clearWelcomeErr('place');
  renderCapState();
 }
-function acceptCapPlace(){
- if(!CAP_STATE.places.length)return;
- placeInputEl().value=CAP_STATE.places[0];
- clearWelcomeErr('place');
- renderCapState();
- placeInputEl().focus();
-}
+function acceptCapPlace(){}
 function renderDobOptions(){
  var day=document.getElementById('dobDay'),month=document.getElementById('dobMonth'),year=document.getElementById('dobYear');
  if(!day||!month||!year)return;
@@ -4221,211 +3951,29 @@ function renderDobOptions(){
  for(var y=thisYear-14;y>=thisYear-91;y--)h+='<option value="'+y+'">'+y+'</option>';
  year.innerHTML=h;year.value=cur.y;year.setAttribute('aria-label',u('dobYear'));
 }
-function renderWelcome(){
- document.getElementById('welcomeTitle').textContent=u(WELCOME_GATE?'gateTitle':'welcomeTitle');
- document.getElementById('welcomeSub').textContent=u(WELCOME_GATE?'gateSub':'welcomeSub');
- var ben=document.getElementById('welcomeBenefits');if(ben){ben.className='welcome-benefits'+(WELCOME_GATE?' show':'');ben.innerHTML='<b>'+esc(u('benefitsTitle'))+'</b>'+['benefit1','benefit2','benefit3'].map(function(k){return '<span>'+ic('check',16)+esc(u(k))+'</span>'}).join('')}
- var cb=document.getElementById('welcomeCloseBtn');if(cb){cb.setAttribute('aria-label',u('closeBtn'));cb.title=u('closeBtn')}
- var wb=document.getElementById('welcomeBackBtn');if(wb){wb.style.display=WELCOME_GATE?'':'none';wb.textContent=u('backBrowse')}
- document.getElementById('freePill').innerHTML=ic('check',18)+esc(u('freeBadge'));
- document.getElementById('noPayNote').textContent=u('noPayNote');
- document.getElementById('welcomeNameLabel').textContent=u('tripleNameLabel');
- document.getElementById('welcomeName').placeholder='';
- document.getElementById('welcomeDobLabel').textContent=u('dobLabel');
- renderDobOptions();
- document.getElementById('welcomePlaceLabel').textContent=u('placeLabel');
- document.getElementById('welcomePlace').placeholder=u('placePlaceholder');
- document.getElementById('welcomeCapLabel').textContent=u('capLabel');
- document.getElementById('welcomeCap').placeholder='70121';
- document.getElementById('welcomeDeclareLabel').textContent=u('declareLabel');
- document.getElementById('welcomeEmailLabel').textContent=u('emailLabel');
- document.getElementById('welcomeEmail').placeholder=u('emailPlaceholder');
- document.getElementById('signInBtn').innerHTML=ic('user',18)+' '+esc(u(CODE_STEP?'codeVerifyBtn':'signInBtn'));
- var cl=document.getElementById('welcomeCodeLabel');if(cl)cl.textContent=u('codeLabel');
- var rb=document.getElementById('codeResendBtn');if(rb)rb.textContent=u('codeResend');
- renderWelcomeGender();
- document.getElementById('honestNote').textContent=u('honestNote');
- var gb=document.getElementById('guestBtn');
- if(gb)gb.style.display='none'; /* students register with city + CAP, no guest entry */
- document.getElementById('welcomeLangs').innerHTML=
-  '<button type="button" class="welcome-lang-btn" onclick="openLangPicker()" aria-label="'+esc(u('langWord'))+'">'+
-  langFlag(S.lang,'sm')+'<b>'+esc(langName(S.lang))+'</b>'+
-  '<span class="lang-code" dir="ltr">'+langCode(S.lang)+'</span>'+
-  '<span class="chev">'+ic('back',17)+'</span></button>';
- renderCapState();
- if(S.welcomeErr)setWelcomeErr(S.welcomeErr,S.welcomeErrMsg,S.welcomeErrText);
-}
-function showWelcome(gate){
- CODE_STEP=false;CODE_PROFILE=null;var cf=document.getElementById('codeField');if(cf)cf.style.display='none';
- WELCOME_GATE=!!gate;
- renderWelcome();
- document.getElementById('welcome').classList.add('show');
- document.body.classList.add('welcome-open');
- document.querySelector('.wrap').setAttribute('inert','');
- document.getElementById('bottomNav').setAttribute('inert','');
-}
+function renderWelcome(){}
+function showWelcome(gate){hideWelcome()}
 function hideWelcome(){
- document.getElementById('welcome').classList.remove('show');
  document.body.classList.remove('welcome-open');
- document.querySelector('.wrap').removeAttribute('inert');
- document.getElementById('bottomNav').removeAttribute('inert');
+ var w=document.querySelector('.wrap');if(w)w.removeAttribute('inert');
+ var n=document.getElementById('bottomNav');if(n)n.removeAttribute('inert');
 }
 function closeWelcomeGate(){PENDING_STUDY=null;WELCOME_GATE=false;hideWelcome();if(S.view==='practice'||S.view==='exam'||S.view==='mistakes')go('home')}
-function afterSignIn(msg){
- hideWelcome();setWelcomeErr(null);WELCOME_GATE=false;
- renderAvatar();renderNav();
- var dest=PENDING_STUDY;PENDING_STUDY=null;
- if(dest==='practice'){S.pList=[];S.pFullList=[];S.pPicked=[];S.pChecked=false}
- go(dest||'home');
- toast(msg);
-}
-function enterAsGuest(){
- showWelcome();return; /* guest entry removed: registration is required */
- syncAccount();
- DR.unlocked=false;
- loadAccount('guest','','',true,false,'');
- logActivity('actGuest',{});
- hideWelcome();setWelcomeErr(null);
- renderAvatar();renderNav();go('home');
- toast(u('drGuestEntry'));
-}
+function afterSignIn(msg){hideWelcome()}
+function enterAsGuest(){hideWelcome()}
 function applySettings(){
  document.body.classList.toggle('hide-sample',!APP_SETTINGS.showSampleLabel);
  renderWelcome();
 }
 var SIGNING_IN=false;
-function submitSignIn(e){
- if(e)e.preventDefault();
- if(SIGNING_IN)return false;
- if(CODE_STEP){verifyStudentCode();return false}
- var email=accountKey(document.getElementById('welcomeEmail').value);
- var name=normalizeLatinName(document.getElementById('welcomeName').value);
- var place=document.getElementById('welcomePlace').value.trim().replace(/\s+/g,' ');
- var cap=cleanCap(capInputEl().value);capInputEl().value=cap;
- if(!validEmail(email)){setWelcomeErr('email');document.getElementById('welcomeEmail').focus();return false}
- if(!validTripleName(name)){setWelcomeErr('name');document.getElementById('welcomeName').focus();return false}
- var dobRes=welcomeDob();
- if(dobRes.error){
-  setWelcomeErr('dob',dobRes.error);
-  var focusId=!document.getElementById('dobDay').value?'dobDay':
-   !document.getElementById('dobMonth').value?'dobMonth':'dobYear';
-  document.getElementById(focusId).focus();return false;
- }
- if(place.length<2){setWelcomeErr('place');document.getElementById('welcomePlace').focus();return false}
- if(cap.length!==5){setWelcomeErr('cap','errCapFormat');renderCapState();capInputEl().focus();return false}
- if(WELCOME_GENDER!=='male'&&WELCOME_GENDER!=='female'){
-  setWelcomeErr('gender');
-  var gm=document.getElementById('genderMale');if(gm)gm.focus();
-  return false;
- }
- if(!document.getElementById('welcomeDeclare').checked){
-  setWelcomeErr('declare');
-  document.getElementById('welcomeDeclare').focus();return false;
- }
- /* City + CAP must match 100/100 in the real lookup before sign-in. */
- SIGNING_IN=true;
- var btn=document.getElementById('signInBtn');
- btn.disabled=true;btn.setAttribute('aria-busy','true');
- verifyCap(false).then(function(ok){
-  SIGNING_IN=false;btn.disabled=false;btn.removeAttribute('aria-busy');
-  if(!ok){
-   if(CAP_STATE.status==='invalid')
-    setWelcomeErr('cap',null,uf('errCapInvalid',{cap:cap}));
-   else if(CAP_STATE.status==='offline')
-    setWelcomeErr('cap','errCapOffline');
-   else
-    setWelcomeErr('place',null,
-     uf('errCapMismatch',{cap:cap,place:CAP_STATE.places[0]||place}));
-   renderCapState();
-   (CAP_STATE.status==='loaded'?placeInputEl():capInputEl()).focus();
-   return;
-  }
-  var finalPlace=capMatchedPlace()||place;
-  placeInputEl().value=finalPlace;
-  CODE_PROFILE={email:email,name:name,place:finalPlace,postcode:cap,cap:cap,dob:dobRes.dob,gender:WELCOME_GENDER,device:deviceKind()};
-  requestStudentCode();
- });
- return false;
-}
-function requestStudentCode(){
- if(!CODE_PROFILE)return;
- SIGNING_IN=true;var btn=document.getElementById('signInBtn');btn.disabled=true;btn.setAttribute('aria-busy','true');
- fetch(API_STU_REQ,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(CODE_PROFILE)})
- .then(function(r){return r.json().then(function(j){return{status:r.status,j:j}})})
- .then(function(res){
-  SIGNING_IN=false;btn.disabled=false;btn.removeAttribute('aria-busy');
-  if(res.j&&res.j.ok){
-   CODE_STEP=true;setWelcomeErr(null);
-   document.getElementById('codeField').style.display='';
-   document.getElementById('codeStatus').textContent=uf('codeSent',{email:CODE_PROFILE.email});
-   renderWelcome();document.getElementById('welcomeCode').focus();
-  }else if(res.j&&res.j.error==='wait'){setWelcomeErr('email','errCodeWait')}
-  else if(res.j&&res.j.error==='rate_limited'){setWelcomeErr('email','errCodeWait')}
-  else{setWelcomeErr('email','errCodeSendFailed')}
- },function(){SIGNING_IN=false;btn.disabled=false;btn.removeAttribute('aria-busy');setWelcomeErr('email','errCodeSendFailed')});
-}
-function resendStudentCode(){if(!SIGNING_IN)requestStudentCode()}
-function verifyStudentCode(){
- var code=document.getElementById('welcomeCode').value.replace(/[^0-9]/g,'');
- if(code.length!==6){setWelcomeErr('code');return}
- SIGNING_IN=true;var btn=document.getElementById('signInBtn');btn.disabled=true;btn.setAttribute('aria-busy','true');
- fetch(API_STU_VERIFY,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email:CODE_PROFILE.email,code:code})})
- .then(function(r){return r.json().then(function(j){return{status:r.status,j:j}})})
- .then(function(res){
-  SIGNING_IN=false;btn.disabled=false;btn.removeAttribute('aria-busy');
-  if(res.j&&res.j.ok){
-   var p=CODE_PROFILE;CODE_STEP=false;CODE_PROFILE=null;
-   document.getElementById('codeField').style.display='none';
-   syncAccount();
-   if(p.email!==DR_OWNER_EMAIL){DR.unlocked=false;DR.code=null;DR.requested=false}
-   loadAccount(p.email,p.name,p.email,false,!S.accounts[p.email],p.gender,{dob:p.dob,place:p.place,postcode:p.postcode,declared:true});
-   logActivity('actSignIn',{name:S.name});sendActivityPing();
-   afterSignIn(uf('signedInToast',{name:firstName(S.name)}));
-  }else if(res.j&&(res.j.error==='expired'||res.j.error==='locked')){setWelcomeErr('code','errCodeExpired')}
-  else{setWelcomeErr('code','errCodeWrong')}
- },function(){SIGNING_IN=false;btn.disabled=false;btn.removeAttribute('aria-busy');setWelcomeErr('code','errCodeWrong')});
-}
-function prefillWelcome(name,email,gender,dob,place,postcode){
- document.getElementById('welcomeName').value=name||'';
- document.getElementById('welcomeEmail').value=email||'';
- document.getElementById('welcomePlace').value=place||'';
- capInputEl().value=cleanCap(postcode||'');
- CAP_STATE.seq++;CAP_STATE.cap=cleanCap(postcode||'');
- CAP_STATE.places=[];CAP_STATE.status='idle';
- document.getElementById('welcomeDeclare').checked=false;
- WELCOME_GENDER=gender||WELCOME_GENDER;
- showWelcome();
- setDobSelects(dob||'');
- if(cleanCap(postcode||'').length===5)verifyCap(false);else renderCapState();
-}
-function openSignIn(){
- syncAccount();
- prefillWelcome(S.name,S.email,S.gender,S.dob,S.place,S.postcode);
- document.getElementById(S.email&&!S.name?'welcomeName':'welcomeEmail').focus();
-}
-function signOut(){
- /* The student is never kicked out: leaving is only their own choice,
-    confirmed here in the profile. */
- openSheet('<h3>'+esc(u('signOutTitle'))+'</h3><p>'+esc(u('signOutBody'))+'</p>'+
-  '<div class="row"><button class="btn btn-ghost" onclick="closeSheet()">'+esc(u('signOutNo'))+'</button>'+
-  '<button class="btn btn-gold" onclick="doSignOut()">'+esc(u('signOutYes'))+'</button></div>',
-  u('signOutTitle'));
-}
-function doSignOut(){
- closeSheet();
- syncAccount(); /* save progress on this device before leaving */
- DR.unlocked=false;DR.code=null;DR.requested=false;
- var email=S.email,name=S.name,gender=S.gender,dob=S.dob,place=S.place,postcode=S.postcode;
- S.currentKey=null;S.name='';S.email='';S.gender='';S.dob='';S.place='';S.postcode='';
- S.declared=false;S.lastSeen=0;S.guest=false;
- SESSION_EXPIRES_AT=0;
- restoreProgress(blankProgress());
- persistNow(); /* session cleared: a reload stays signed out */
- try{document.cookie='rd_student=; Path=/; Max-Age=0; SameSite=Lax; Secure'}catch(e){}
- postJson(API_SIGNOUT,{});
- renderAvatar();renderNav();go('home');renderProfile();
- toast(u('signedOutToast'));
-}
+function submitSignIn(e){return false}
+function requestStudentCode(){}
+function resendStudentCode(){}
+function verifyStudentCode(){}
+function prefillWelcome(name,email,gender,dob,place,postcode){}
+function openSignIn(){go('profile')}
+function signOut(){}
+function doSignOut(){}
 function identityMetaHtml(dob,place,declared,postcode){
  var age=ageFromDob(dob),rows='';
  if(dob)rows+='<span>'+esc(u('dobLabel'))+': <b dir="ltr">'+esc(fmtDob(dob))+'</b>'+
@@ -4438,33 +3986,14 @@ function identityMetaHtml(dob,place,declared,postcode){
 function renderAccount(){
  var el=document.getElementById('accountCard');
  if(!el)return;
- var initial=S.name?esc(S.name.charAt(0).toUpperCase()):ic('user',26);
- if(S.guest&&!S.email){
-  el.innerHTML='<div class="glass account-card"><div class="account-head">'+
-   '<span class="account-ava">'+initial+'</span>'+
-   '<span><b>'+esc(u('drGuest'))+'</b><small>'+esc(u('emailLabel'))+'</small></span>'+
-   '<span class="free-pill">'+ic('check',15)+esc(u('freeBadge'))+'</span></div>'+
-   '<p>'+esc(u('welcomeSub'))+'</p>'+
-   '<div class="row"><button class="btn btn-em" onclick="openSignIn()">'+ic('user',18)+' '+esc(u('signInBtn'))+'</button></div></div>';
- }else if(S.email){
-  el.innerHTML='<div class="glass account-card"><div class="account-head">'+
-   genderAvatar(S.gender,initial)+
-   '<span><b dir="auto">'+esc(S.name||u('accountTitle'))+'</b><small dir="ltr">'+esc(S.email)+'</small></span>'+
-   genderBadge(S.gender)+
-   '<span class="free-pill">'+ic('check',15)+esc(u('freeBadge'))+'</span></div>'+
-   identityMetaHtml(S.dob,S.place,S.declared,S.postcode)+
-   '<p>'+esc(uf('progressTied',{email:S.email}))+'</p>'+
-   (SESSION_EXPIRES_AT?'<p>'+esc(uf('sessionUntil',{date:fmtDateOnly(SESSION_EXPIRES_AT)}))+'</p>':'')+
-   '<div class="row">'+
-   '<button class="btn btn-ghost" onclick="signOut()">'+ic('x',17)+' '+esc(u('signOutBtn'))+'</button></div></div>';
- }else{
-  el.innerHTML='<div class="glass account-card"><div class="account-head">'+
-   '<span class="account-ava">'+initial+'</span>'+
-   '<span><b>'+esc(S.name||u('accountTitle'))+'</b><small>'+esc(u('emailLabel'))+'</small></span>'+
-   '<span class="free-pill">'+ic('check',15)+esc(u('freeBadge'))+'</span></div>'+
-   '<p>'+esc(u('welcomeSub'))+'</p>'+
-   '<div class="row"><button class="btn btn-em" onclick="openSignIn()">'+ic('user',18)+' '+esc(u('signInBtn'))+'</button></div></div>';
- }
+ var txt=(S.lang==='it')
+  ?'Studi senza registrazione: nessun nome, nessuna email. I tuoi progressi restano solo su questo dispositivo.'
+  :'بەبێ تۆمارکردن دەخوێنیت: نە ناو، نە ئیمەیڵ. پێشکەوتنەکەت تەنها لەسەر ئەم ئامێرە دەمێنێتەوە.';
+ el.innerHTML='<div class="glass account-card"><div class="account-head">'+
+  '<span class="account-ava">'+ic('user',26)+'</span>'+
+  '<span><b>'+esc(u('drGuest'))+'</b><small>RegaDRIVE Italia</small></span>'+
+  '<span class="free-pill">'+ic('check',15)+esc(u('freeBadge'))+'</span></div>'+
+  '<p>'+esc(txt)+'</p></div>';
 }
 /* ============ /dr OWNER DASHBOARD ============
    Fixed owner: only DR_OWNER_EMAIL is admin. The login asks for the
