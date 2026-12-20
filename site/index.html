@@ -26,9 +26,7 @@
 <meta name="twitter:description" content="Teoria Patente B in curdo sorani e italiano: 7.020 domande, esame simulato, segnali e lezioni. Gratis.">
 <meta name="robots" content="index,follow">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"RegaDRIVE Italia","url":"https://www.regaplatform.com/","inLanguage":["ckb","it"],"description":"فێربوونی تیۆریی شۆفێری ئیتاڵیا Patente B بە کوردی سۆرانی و ئیتاڵی"},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"ئایا RegaDRIVE خۆڕاییە؟","acceptedAnswer":{"@type":"Answer","text":"بەڵێ، خۆڕاییە و سفر پارەیە، بێ وشەی نهێنی."}},{"@type":"Question","name":"چەند پرسیار هەیە؟","acceptedAnswer":{"@type":"Answer","text":"٧٬٠٢٠ پرسیاری Vero/Falso لە ١٦ بەشدا بە کوردی سۆرانی و ئیتاڵی."}},{"@type":"Question","name":"تاقیکردنەوەکە چۆنە؟","acceptedAnswer":{"@type":"Answer","text":"٣٠ پرسیار لە ٢٠ خولەکدا، زۆرترین ٣ هەڵە."}}]}]}</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Noto+Kufi+Arabic:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="/assets/fonts/fonts.css" rel="stylesheet">
 <style>
 :root{
   --bg:#ffffff; --bg2:#f4f6f7; --ink:#14181d; --muted:#525b66; --line:rgba(7,90,85,.12);
@@ -3878,7 +3876,7 @@ function langCode(code){return langEntry(code)[2]}
 function renderLangPill(){
  var b=document.getElementById('langBtn');if(!b)return;
  b.innerHTML=ic('globe',18)+'<span dir="ltr">'+langCode(S.lang)+'</span>';
- b.setAttribute('aria-label',u('langWord')+': '+langName(S.lang));
+ b.setAttribute('aria-label',langCode(S.lang)+' · '+u('langWord')+': '+langName(S.lang));
 }
 function openLangPicker(){
  openSheet(sheetHead(u('langWord'))+
@@ -5400,7 +5398,7 @@ body.dark #pwaInstall{background:rgba(23,30,36,.97);color:#f2f5f7;border-color:r
 #pwaInstallBtn{flex:1;border:0;border-radius:999px;padding:13px 18px;font-size:15px;font-weight:800;color:#fff;background:linear-gradient(135deg,#e30613,#c40308);cursor:pointer;font-family:inherit}
 #pwaInstallClose{border:0;background:transparent;font-size:22px;line-height:1;cursor:pointer;color:inherit;opacity:.6;padding:6px}
 </style>
-<div id="pwaInstall" role="dialog" aria-live="polite"></div>
+<div id="pwaInstall" role="dialog" aria-live="polite" aria-labelledby="pwaInstallTitle"></div>
 <script>
 (function(){
  /* ---- Service worker: offline shell, updates never sign anyone out ---- */
@@ -5441,7 +5439,7 @@ body.dark #pwaInstall{background:rgba(23,30,36,.97);color:#f2f5f7;border-color:r
  var deferred=null;
  function render(){
   var steps=(isIOS?T.ios:T.android).map(function(x){return '<li>'+x+'</li>'}).join('');
-  box.innerHTML='<div class="row"><h3 style="flex:1">'+T.title+'</h3>'+
+  box.innerHTML='<div class="row"><h3 id="pwaInstallTitle" style="flex:1">'+T.title+'</h3>'+
    '<button id="pwaInstallClose" aria-label="'+T.later+'">×</button></div>'+
    '<p>'+T.body+'</p><ol>'+steps+'</ol>'+
    (deferred?'<div class="row"><button id="pwaInstallBtn">'+T.install+'</button></div>':'');
