@@ -5,6 +5,7 @@
 - **Deploy:** the version live on `www.regaplatform.com` was deployed directly to Cloudflare and its source is not yet in this repository. Never deploy anything from this repository until that live source is committed here and a new deploy path is approved by the owner — otherwise an older version would replace the live one. Never republish code that is already live.
 - **Never without separate owner approval:** enabling payments/checkout/webhooks, binding, migrating or deleting a production D1, paid AI or infrastructure, DNS/domain changes, publishing unlicensed official exam content, deleting user accounts.
 - **Brand (owner rule, 2026-11-26):** the identity is green and white. The red-and-white logo must not come back. The green mark (master: `docs/brand/regadrive-green-source.webp`) is the only logo.
+- **Admin (owner rule, 2026-12-20):** the only super admin of `/dr` is `2233rega@gmail.com`; the admin sign-in code goes only to that address (`site/worker.js` `ADMIN`, `site/index.html` `DR_OWNER_EMAIL`). Never change it without the owner.
 - **Layout:** switching between Sorani and Italian changes only the words and their own text direction, never the position of the layout.
 - Report only verified results, to the owner in concise Kurdish Sorani.
 
