@@ -87,12 +87,44 @@ export default {
       if(!(await env.DR_KV.get(key))) await env.DR_KV.put(key,JSON.stringify({device:clean(b.device,30)||'unknown',t:Date.now()}),{expirationTtl:400*86400});
       return json({ok:true});
     }
-    if ((url.pathname==='/api/student/request-code'||url.pathname==='/api/student/verify-code'||url.pathname==='/api/register') && request.method==='POST') {
-      /* Anonymous app: no registration, no personal data collection. */
+    if ((url.pathname==='/api/student/request-code'||url.pathname==='/api/student/verify-code') && request.method==='POST') {
+      /* No email/code registration: name + city + gender only. */
       return json({ok:false,error:'registration_disabled'},410);
     }
+    if (url.pathname==='/api/register' && request.method==='POST') {
+      if(!(await rateLimit(env,request,'register',30,3600)))return json({ok:false,error:'rate_limited'},429,{'retry-after':'3600'});
+      const b=await readJson(request); if(!b)return json({ok:false,error:'bad_request'},400);
+      const anon=clean(b.anonId,64);
+      const name=clean(b.name,60).replace(/\s+/g,' ');
+      const place=clean(b.place,60).replace(/\s+/g,' ');
+      const gender=(b.gender==='male'||b.gender==='female')?b.gender:'';
+      if(!/^[A-Za-z0-9_-]{8,64}$/.test(anon)||name.length<2||place.length<2||!gender)
+        return json({ok:false,error:'invalid'},400);
+      const key='reg:'+await sha(anon);
+      let prev=null;
+      try{const raw=await env.DR_KV.get(key); if(raw)prev=JSON.parse(raw)}catch(e){}
+      const now=Date.now();
+      const rec={name,place,gender,device:clean(b.device,30)||'unknown',
+        registeredAt:(prev&&prev.registeredAt)||now,lastSeen:now};
+      await env.DR_KV.put(key,JSON.stringify(rec));
+      const token=randHex(32);
+      await env.DR_KV.put('reg-session:'+await sha(token),key,{expirationTtl:SESSION_TTL});
+      return json({ok:true,student:rec},200,
+        {'set-cookie':`student_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL}`});
+    }
     if (url.pathname==='/api/session' && request.method==='GET') {
-      return json({ok:false,error:'anonymous'},200,{'set-cookie':'student_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0'});
+      const token=cookieVal(request,'student_session');
+      const key=token?await env.DR_KV.get('reg-session:'+await sha(token)):null;
+      if(!key)return json({ok:false,error:'no_session'},200);
+      const raw=await env.DR_KV.get(key);
+      if(!raw)return json({ok:false,error:'no_session'},200);
+      let rec; try{rec=JSON.parse(raw)}catch(e){return json({ok:false,error:'no_session'},200)}
+      rec.lastSeen=Date.now();
+      await env.DR_KV.put(key,JSON.stringify(rec));
+      await env.DR_KV.put('reg-session:'+await sha(token),key,{expirationTtl:SESSION_TTL});
+      return json({ok:true,student:{name:rec.name,place:rec.place,gender:rec.gender,
+        registeredAt:rec.registeredAt,lastSeen:rec.lastSeen}},200,
+        {'set-cookie':`student_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL}`});
     }
     if (url.pathname==='/api/activity' && request.method==='POST') {
       if(!(await rateLimit(env,request,'activity',300,3600)))return json({ok:true});
@@ -102,11 +134,16 @@ export default {
       if(!/^[A-Za-z0-9_-]{8,64}$/.test(anon)) return json({ok:false},400);
       const key=`activity:${day}:${await sha(anon)}`;
       if(!(await env.DR_KV.get(key))) await env.DR_KV.put(key,JSON.stringify({device:clean(b.device,30)||'unknown',t:Date.now()}),{expirationTtl:400*86400});
+      const regKey='reg:'+await sha(anon);
+      const rawReg=await env.DR_KV.get(regKey);
+      if(rawReg){try{const rec=JSON.parse(rawReg);rec.lastSeen=Date.now();
+        rec.device=clean(b.device,30)||rec.device||'unknown';
+        await env.DR_KV.put(regKey,JSON.stringify(rec));}catch(e){}}
       return json({ok:true});
     }
     if (url.pathname==='/api/signout' && request.method==='POST') {
       const token=cookieVal(request,'student_session');
-      if(token) await env.DR_KV.delete('student-session:'+await sha(token));
+      if(token){await env.DR_KV.delete('student-session:'+await sha(token));await env.DR_KV.delete('reg-session:'+await sha(token));}
       return json({ok:true},200,{'set-cookie':'student_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0'});
     }
     if (url.pathname==='/api/dr/stats' && request.method==='GET') {
@@ -115,15 +152,26 @@ export default {
       if(!m || !(await env.DR_KV.get('dr:session:'+await sha(m)))) return json({ok:false,error:'unauthorized'},401);
       async function all(prefix){let out=[],cursor;do{const l=await env.DR_KV.list({prefix,cursor,limit:1000});cursor=l.list_complete?null:l.cursor;for(const k of l.keys){const v=await env.DR_KV.get(k.name);if(v){try{out.push({key:k.name,...JSON.parse(v)})}catch(e){}}}}while(cursor&&out.length<20000);return out}
       const visits=await all('visit:'); const acts=await all('activity:');
-      const daily={}; for(const v of visits){const d=v.key.split(':')[1];daily[d]=daily[d]||{date:d,visitors:0,registrations:0,active:0};daily[d].visitors++}
-      for(const a of acts){const d=a.key.split(':')[1];daily[d]=daily[d]||{date:d,visitors:0,registrations:0,active:0};daily[d].active++}
-      return json({ok:true,totalVisitors:visits.length,totalStudents:acts.length,totalActivity:acts.length,totals:{visitors:visits.length,students:acts.length,registrations:0},daily:Object.values(daily).sort((a,b)=>a.date<b.date?-1:1),students:[],devices:visits.reduce((a,v)=>(a[v.device]=(a[v.device]||0)+1,a),{})});
+      const regs=(await all('reg:')).filter(r=>r.name&&r.place&&(r.gender==='male'||r.gender==='female'));
+      const daily={}; for(const v of visits){const d=v.key.split(':')[1];daily[d]=daily[d]||{date:d,visitors:0,registrations:0,students:0,active:0};daily[d].visitors++}
+      for(const a of acts){const d=a.key.split(':')[1];daily[d]=daily[d]||{date:d,visitors:0,registrations:0,students:0,active:0};daily[d].active++;daily[d].students++}
+      for(const r of regs){const d=new Date(r.registeredAt||Date.now()).toISOString().slice(0,10);daily[d]=daily[d]||{date:d,visitors:0,registrations:0,students:0,active:0};daily[d].registrations++}
+      const students=regs.map(r=>({name:r.name,place:r.place,gender:r.gender,
+        device:r.device||'',lastSeen:r.lastSeen||null,registeredAt:r.registeredAt||null}))
+        .sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0));
+      return json({ok:true,totalVisitors:visits.length,totalStudents:students.length,
+        totalActivity:acts.length,
+        totals:{visitors:visits.length,students:students.length,registrations:students.length},
+        daily:Object.values(daily).sort((a,b)=>a.date<b.date?-1:1),students,
+        devices:visits.reduce((a,v)=>(a[v.device]=(a[v.device]||0)+1,a),{}),
+        places:students.reduce((a,r)=>(a[r.place]=(a[r.place]||0)+1,a),{}),
+        genders:students.reduce((a,r)=>(a[r.gender]=(a[r.gender]||0)+1,a),{})});
     }
     if(isApi)return json({ok:false,error:'not_found'},404);
     if (url.pathname==='/manifest.webmanifest') {
       return wrap(Response.json({
         name:'RegaDRIVE Italia — Patente B', short_name:'RegaDRIVE',
-        description:'Italian driving theory (Patente B) in Sorani Kurdish and Italian: 7,020 Vero/Falso questions, mock exam, signs, lessons and vocabulary. Free, no registration.',
+        description:'Italian driving theory (Patente B) in Sorani Kurdish and Italian: 7,020 Vero/Falso questions, mock exam, signs, lessons and vocabulary. Free.',
         id:'/', start_url:'/?source=pwa', scope:'/', display:'standalone',
         orientation:'portrait', lang:'ckb', dir:'rtl',
         background_color:'#F0EEE9', theme_color:'#0B4F3A',
@@ -135,7 +183,7 @@ export default {
       },{headers:{'content-type':'application/manifest+json','cache-control':'public, max-age=3600'}}));
     }
     if (url.pathname==='/sw.js') {
-      const sw=`const CACHE='regadrive-shell-v4';
+      const sw=`const CACHE='regadrive-shell-v5';
 const SHELL=['/','/index.html','/manifest.webmanifest','/assets/logo-emblem.png','/assets/logo-emblem.webp','/assets/logo-full.webp'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
